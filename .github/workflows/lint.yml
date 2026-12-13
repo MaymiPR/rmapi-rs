@@ -1,0 +1,84 @@
+# Lint: the repository's text, workflows, shell scripts and Rust code. Markdown (markdownlint-cli2 0.24.1, config
+# .markdownlint-cli2.yaml), YAML (yamllint 1.38.0, config .yamllint.yaml), the workflows (actionlint 1.7.12 with
+# shellcheck), the shell scripts (shellcheck), and the Rust code (rustfmt and clippy). A warning fails the run.
+# Trigger: pull requests and by hand. Runners: two ubuntu-24.04 jobs.
+# Does not: run the tests (ci.yml does).
+name: Lint
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  text:
+    name: Markdown, YAML, workflows, shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Markdown
+        run: npx --yes markdownlint-cli2@0.24.1
+
+      - name: YAML
+        run: |
+          python -m pip install --quiet yamllint==1.38.0
+          yamllint --strict -c .yamllint.yaml .
+
+      - name: Workflows (actionlint with shellcheck)
+        run: |
+          V=1.7.12
+          A="actionlint_${V}_linux_amd64.tar.gz"
+          curl -fsSL -o "$A" "https://github.com/rhysd/actionlint/releases/download/v$V/$A"
+          curl -fsSL -o checksums.txt "https://github.com/rhysd/actionlint/releases/download/v$V/actionlint_${V}_checksums.txt"
+          grep " $A\$" checksums.txt | sha256sum --check
+          tar -xzf "$A" actionlint
+          ./actionlint -color
+
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh
+
+  rust:
+    name: Rust format and clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust stable with rustfmt and clippy
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-clippy-${{ hashFiles('Cargo.lock') }}
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy, zero warnings
+        run: cargo clippy --locked --all-targets -- -D warnings

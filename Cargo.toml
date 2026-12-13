@@ -1,0 +1,25 @@
+[package]
+name = "rmapi"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive", "string"] }
+crc32c = "0.6.9"
+dirs = "7.0.0"
+hex = "0.4.3"
+jiff = "1.1.1"
+log = "0.4.35"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+ureq = "3.6.0"
+uuid = { version = "1.29.3", features = ["v4"] }
+zip = "9.9.0"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tiny_http = "0.12.0"

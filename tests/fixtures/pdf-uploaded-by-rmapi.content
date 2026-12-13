@@ -1,0 +1,51 @@
+{
+  "coverPageNumber": -1,
+  "customZoomCenterX": 0,
+  "customZoomCenterY": 936,
+  "customZoomOrientation": "portrait",
+  "customZoomPageHeight": 1872,
+  "customZoomPageWidth": 1404,
+  "customZoomScale": 1,
+  "documentMetadata": {
+    "title": "<REDACTED>"
+  },
+  "dummyDocument": false,
+  "extraMetadata": {
+    "LastFinelinerv2Size": "1",
+    "LastPen": "Finelinerv2",
+    "LastTool": "Finelinerv2",
+    "ThicknessScale": ""
+  },
+  "fileType": "pdf",
+  "fontName": "",
+  "formatVersion": 1,
+  "lastOpenedPage": 0,
+  "lineHeight": -1,
+  "margins": 180,
+  "orientation": "portrait",
+  "originalPageCount": 1,
+  "pageCount": 1,
+  "pageTags": [],
+  "pages": [
+    "dd5c9787-293b-42ec-a458-7c00ce07afd3"
+  ],
+  "redirectionPageMap": [
+    0
+  ],
+  "sizeInBytes": "22995",
+  "tags": [],
+  "textAlignment": "justify",
+  "textScale": 1,
+  "transform": {
+    "m11": 1,
+    "m12": 0,
+    "m13": 0,
+    "m21": 0,
+    "m22": 1,
+    "m23": 0,
+    "m31": 0,
+    "m32": 0,
+    "m33": 1
+  },
+  "zoomMode": "bestFit"
+}

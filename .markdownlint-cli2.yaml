@@ -1,0 +1,17 @@
+# markdownlint for the repository (the Lint workflow and scripts/check.sh run it). Tables use the compact separator
+# row, so the column-style rule is off. The pull request template starts at the second heading level, as GitHub
+# shows it under the pull request's title.
+config:
+  default: true
+  MD013:
+    line_length: 120
+    tables: false
+    code_blocks: false
+  MD024:
+    siblings_only: true
+  MD060: false
+  MD041: false
+globs:
+  - "**/*.md"
+ignores:
+  - "target/**"
