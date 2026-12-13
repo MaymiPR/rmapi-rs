@@ -15,10 +15,10 @@ works the same way; [the plan](#status) lists what is done.
 | `account` | the account the tokens belong to | done |
 | `refresh` | reads the library again | done |
 | `ls`, `stat` | list a folder, show an entry | done |
-| `cd`, `pwd`, `find`, `get`, `mget` | browse and download | next |
-| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | planned |
+| `cd`, `pwd`, `find`, `get`, `mget` | browse and download | done |
+| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | next |
 | `geta` | a PDF with the annotations | planned |
-| interactive shell | `rmapi` without a command | planned |
+| interactive shell | `rmapi` without a command, with Tab completion | done |
 
 ## Install
 
@@ -47,6 +47,10 @@ rmapi ls /                    # [d] folders, [f] files
 rmapi ls -l -t /Books         # long format, sorted by time
 rmapi -json ls /Books         # JSON, for scripts
 rmapi stat "/Books/A book"    # the entry's metadata as JSON
+rmapi find --tag work /       # everything tagged "work"; also --starred and a regular expression
+rmapi get "/Books/A book"     # A book.rmdoc in the current folder
+rmapi mget -i -o backup /     # the whole library as .rmdoc files, only what changed
+rmapi                         # the interactive shell: cd, ls, get, ..., exit
 rmapi help                    # every command
 ```
 
@@ -106,6 +110,9 @@ Fixed so far:
 - A 400 when minting a user token says what it means: the account has no paired tablet or the device token was
   revoked ([ddvk/rmapi#69](https://github.com/ddvk/rmapi/issues/69)).
 - `.metadata` and `.content` are read as the objects the tablet wrote, keeping every field.
+- Downloads get file names that are valid on every system and cannot leave the output folder: a document named
+  `..` or `a/b` becomes `_.rmdoc` or `a_b.rmdoc`, and a download is complete or absent, never half written.
+- `mget -d` keeps the files of every document it saw, and `find` skips everything inside the trash.
 
 The write commands, when they land, keep document sizes right after a move, preserve unknown fields, write the
 content format the current firmware writes, move to the trash on `rm`, keep the library root's schema, and report a

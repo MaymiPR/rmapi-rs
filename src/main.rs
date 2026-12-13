@@ -11,6 +11,8 @@ use rmapi::{Session, SessionOptions, config};
 const USAGE: &str = "\
 Usage: rmapi [-ni] [-json] [command [arguments]]
 
+Without a command, rmapi starts an interactive shell.
+
   -ni       not interactive: never ask for a one-time code
   -json     print listings as JSON
 
@@ -62,10 +64,6 @@ fn main() -> ExitCode {
                 }
             };
         }
-        None => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
         _ => {}
     }
 
@@ -78,7 +76,8 @@ fn main() -> ExitCode {
         }
     };
     let mut shell = cli::Shell::new(session, json);
-    match shell.run(&rest) {
+    let result = if rest.is_empty() { shell.repl() } else { shell.run(&rest) };
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.is::<cli::Stop>() => ExitCode::SUCCESS,
         Err(e) => {
