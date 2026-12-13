@@ -10,6 +10,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 - rmapi in Rust: `ls`, `stat`, `account`, `refresh`, `help`, `version` and `reset`, with the Go rmapi's flags and
   config file.
+- `cd`, `pwd`, `find`, `get`, `mget` and the interactive shell with Tab completion of commands and paths. `get -o`
+  picks the output folder.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
@@ -20,4 +22,6 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - The pairing prompt shows the configured host.
 - A `~/.rmapi` that is not an rmapi config is skipped instead of stopping every command.
 - Names containing `/` can be reached with `\/`; a folder wins over a file of the same name inside a path.
+- Downloaded files get safe local names: a document called `..` or `a/b` cannot write outside the output folder.
+- A download that fails leaves no partial `.rmdoc`.
 - A refused user token says that the account needs a paired tablet or a new pairing.

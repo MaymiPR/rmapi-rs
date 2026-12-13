@@ -5,6 +5,7 @@
 
 pub mod config;
 pub mod document;
+pub mod download;
 pub mod error;
 pub mod filetree;
 pub mod session;

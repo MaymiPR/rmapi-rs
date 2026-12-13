@@ -1,6 +1,8 @@
 //! The commands, shared by one-shot use (`rmapi ls /`) and the interactive shell.
 
+mod browse;
 mod read;
+mod repl;
 
 use anyhow::{Result, bail};
 use clap::Parser;
@@ -21,8 +23,14 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("account", "account info"),
     ("version", "prints the version"),
     ("refresh", "refreshes the tree with remote changes"),
+    ("pwd", "print current directory"),
+    ("cd", "change directory"),
     ("ls", "list directory"),
     ("stat", "fetch entry metadata"),
+    ("find", "find files recursively"),
+    ("get", "copy remote file to local"),
+    ("mget", "recursively copy remote directory to local"),
+    ("exit", "leave the shell"),
 ];
 
 impl Shell {
@@ -51,6 +59,11 @@ impl Shell {
             }
             "ls" => self.ls(parse(words)?),
             "stat" => self.stat(parse(words)?),
+            "pwd" => self.pwd(),
+            "cd" => self.cd(parse(words)?),
+            "find" => self.find(parse(words)?),
+            "get" => self.get(parse(words)?),
+            "mget" => self.mget(parse(words)?),
             other => bail!("unknown command '{other}', run `rmapi help`"),
         }
     }
