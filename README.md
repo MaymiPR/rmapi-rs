@@ -1,309 +1,121 @@
-# rMAPI
+# rmapi-rs
 
-because the upstream project was archived, I'll keep maintaining it here
+A command-line client for the reMarkable cloud and for self-hosted clouds such as rmfakecloud: list, upload,
+download, move and export annotated documents from Linux, macOS or Windows. It is a Rust port of
+[ddvk/rmapi](https://github.com/ddvk/rmapi) that keeps document sizes, metadata and trash semantics correct.
 
-[![Actions Status](https://github.com/ddvk/rmapi/workflows/Go/badge.svg)](https://github.com/ddvk/rmapi/actions)
+The port is in progress. The Go program it replaces stays in this repository as the reference until every command
+works the same way; [the plan](#status) lists what is done.
 
+## Status
 
-rMAPI is a Go app that allows you to access the ReMarkable Cloud API programmatically.
+| Command | What it does | Rust |
+|---|---|---|
+| `help`, `version`, `reset` | offline commands | done |
+| `account` | the account the tokens belong to | done |
+| `refresh` | reads the library again | done |
+| `ls`, `stat` | list a folder, show an entry | done |
+| `cd`, `pwd`, `find`, `get`, `mget` | browse and download | next |
+| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | planned |
+| `geta` | a PDF with the annotations | planned |
+| interactive shell | `rmapi` without a command | planned |
 
-You can interact with the different API end-points through a shell. However, you can also
-run commands non-interactively. This may come in handy to script certain workflows such as
-taking automatic backups or uploading documents programmatically.
+## Install
 
+Until the first release, build it with [Rust](https://www.rust-lang.org/tools/install) (stable):
 
-![Console Capture](docs/console.gif)
-
-# Some examples of use
-
-[Tutorial on how to directly print to your reMarkable on Mac with rMAPI](docs/tutorial-print-macosx.md)
-
-# Install
-
-## From sources
-
-Install and build the project:
-
-```
-git clone https://github.com/ddvk/rmapi
-cd rmapi
-go install
+```sh
+cargo install --locked --git https://github.com/MaymiPR/rmapi-rs rmapi
 ```
 
-## Binary
+## First run
 
-You can download an already built version for either Linux or OSX from [releases](https://github.com/ddvk/rmapi/releases/).
+The first command that needs the cloud asks for a one-time code:
 
-## Docker
-
-First clone this repository, then build a local container like
-
-```
-docker build -t rmapi .
+```text
+$ rmapi ls /
+Enter one-time code (go to https://my.remarkable.com/device/browser/connect):
 ```
 
-create the .config/rmapi config folder
+Open that page, sign in, and type the 8-character code it shows. rmapi stores the device token it gets in its
+config file and renews the user token by itself from then on. `rmapi reset` removes the config file.
 
-```
-mkdir -p $HOME/.config/rmapi
-``` 
+## Use
 
-and run by mounting the .config/rmapi folder
-
-```
-docker run -v $HOME/.config/rmapi/:/home/app/.config/rmapi/ -it rmapi
-```
-
-Issue non-interactive commands by appending to the `docker run` command:
-
-```
-docker run -v $HOME/.config/rmapi/:/home/app/.config/rmapi/ rmapi help
+```sh
+rmapi ls /                    # [d] folders, [f] files
+rmapi ls -l -t /Books         # long format, sorted by time
+rmapi -json ls /Books         # JSON, for scripts
+rmapi stat "/Books/A book"    # the entry's metadata as JSON
+rmapi help                    # every command
 ```
 
-# API support
+Paths start at `/`. A name with a `/` in it (the tablet allows `notebook 5/7/2023`) is written with `\/`. The last
+part of a path for `ls` may be a pattern: `*`, `?` and `[a-z]`, matched without regard to case. The trash is the
+folder `/trash`.
 
-- [x] list files and directories
-- [x] move around directories
-- [x] download a specific file
-- [x] download a directory and all its files and subdiretores recursively
-- [x] create a directory
-- [x] delete a file or a directory
-- [x] move/rename a file or a directory
-- [x] upload a specific file
-- [ ] live syncs
+`-ni` makes a command fail instead of asking for a code, for scripts and timers.
 
-# Annotations
+## Configuration
 
-- Initial support to generate a PDF with annotations.
+The config file is the first of:
 
-# Shell ergonomics
+1. `RMAPI_CONFIG`, a path;
+2. `~/.rmapi`, when it is an rmapi config (a file of another tool by that name is skipped with a warning);
+3. `rmapi/rmapi.conf` in the platform's config folder: `%APPDATA%` on Windows, `~/.config` on Linux,
+   `~/Library/Application Support` on macOS.
 
-- [x] autocomplete
-- [x] globbing
-- [x] upload a directory and all its files and subdirectories recursively
+It is the Go rmapi's file, so an existing one keeps working:
 
-# Commands
-
-Start the shell by running `rmapi`
-
-## List current directory
-
-Use `ls` to list the contents of the current directory. Entries are listed with `[d]` if they
-are directories, and `[f]` if they are files.
-
-Alternatively, pass the `--json` flag and receive output in JSON.
-
-```typescript
-interface Node {
-  id: string; // empty string for root node
-  name: string;
-  // TemplateType are downloaded reMarkable methods
-  // CollectionType refers to directories or the root node
-  // DocumentType is any PDF-document, Ebook or notebook    
-  type: "CollectionType" | "DocumentType" | "TemplateType";
-  version: number;         // Only relevant for type=DocumentType
-  modifiedClient: string;  // RFC3339Nano timestamp, empty for root
-  currentPage: number;     // 0-indexed, only meaningful for type=DocumentType
-  parent: string;          // parent ID, empty string for root children
-  tags: string[];          // A list of tags. Note, this does -not- include per-page tags. Also works for directories
-  starred: boolean;        // Whether this item is starred or not. Also works for directories.
-}
-
-type LsOutput = Node[];
+```yaml
+devicetoken: <set by pairing>
+usertoken: <renewed by rmapi>
+# for a self-hosted cloud (all three optional):
+authhost: https://cloud.example.com
+synchost: https://cloud.example.com
+connecthost: https://cloud.example.com
+# a PEM file with the CA that signed the server's certificate:
+cafile: /path/to/ca.pem
 ```
 
-## Change current directory
-
-Use `cd` to change the current directory to any other directory in the hierarchy.
-
-## Find a file
-
-
-The find command can be used to search through all of your reMarkable files recursively. 
-The first argument is the directory, and the second argument is your search query.
-The search query is optional, when left out, the command will list files recursively.
-
-- Flags:
-  - `--tag=<string>` only show files that include this tag. You can supply multiple tag parameters
-  - `--starred` if supplied, only show starred files
-  - `--json` show output in JSON, see the `ls` documentation for more detail
-
-### Find examples
-
-```bash
-# Find all starred files
-find --starred
-
-# Find starred files in the root directory
-find --starred /
-
-# Find files with the "read-later" tag in the current directory or below (recursively)
-find --tag="read-later" .
-
-# Searching is performed using standard Go regular expressions
-# Find files using a regular expression, for example when you have a particular format for diary files
-find / "Diary-.*"
-# For example, if you date your journals like this "Journal-DD-MM-YYYY", you can search for all journals in 2024 using
-find / "Journal-..-..-2024"
-# Or just search for all files with 2024 in the filename
-find / ".*2024.*"
-# If you want to search ignore character casing, you can do that as follows:
-find / "(?i)case_insensitive_search"
-
-# Find files with either "Work" or "Personal" tag
-find --tag="Work" --tag="Personal"
-
-# Find starred files with a specific tag
-find --starred --tag="Important"
-
-# Combine with regexp search
-find --tag="Projects/2024" . ".*report.*"
-
-# Tags can contain special characters like /, \, ", etc.
-# Just quote them as you would any shell argument
-find --tag="Work/Projects" --tag="tag,with,comma"
-# This tag contains a double quote, you can escape it using \"
-find --tag="tag-\"with-double-quote"
-```
-
-## Upload a file
-
-Use `put path_to_local_file` to upload a file  to the current directory.
-
-You can also specify the destination directory:
-
-```
-put book.pdf /books
-```
-
-### Upload flags
-
-- `--force`: Completely replace an existing document (removes all annotations and metadata)
-- `--content-only`: Replace only the PDF content while preserving annotations and metadata
-- `--coverpage=<0|1>`: Set coverpage (0 to disable, 1 to set first page as cover)
-- `--currentpage=<N>`: Set the current page, 1-indexed (PDF only)
-- `--contrast=<fullpage|off|adaptive>`: Set the contrast filter (PDF and epub only)
-
-Examples:
-
-```bash
-# Upload new file (fails if already exists)
-put document.pdf
-
-# Force overwrite existing document completely
-put --force document.pdf
-
-# Replace PDF content but keep annotations
-put --content-only document.pdf
-
-# Upload with coverpage set to first page
-put --coverpage=1 document.pdf
-
-# Upload and open to page 5 with full-page contrast
-put --currentpage=5 --contrast=fullpage document.pdf
-
-# Replace PDF content in specific directory
-put --content-only document.pdf /target-directory
-
-# Upload to specific directory with force
-put --force document.pdf /reports
-```
-
-**Note**: `--force` and `--content-only` are mutually exclusive. The `--coverpage`, `--currentpage`, and `--contrast` flags can be combined with either. If the target document doesn't exist, all flags will create a new document.
-
-## Recursively upload directories and files
-
-Use `mput path_to_dir` to recursively upload all the local files to that directory.
-
-E.g: upload all the files
-
-```
-mput (-src sourcfolder) /Papers
-```
-
-![Console Capture](docs/mput-console.png)
-
-## Download a file
-
-Use `get path_to_file` to download a file from the cloud to your local computer.
-
-### Download flags
-
-- `--id`: Interpret the argument as a document ID instead of a path. This is useful when you have the document ID from the `find` command's JSON output.
-
-Examples:
-
-```bash
-# Download by path
-get /Books/MyBook
-
-# Download by document ID (find document ID using the stat command or --json flag)
-get --id abc123-def456-789
-```
-
-## Recursively download directories and files
-
-Use `mget path_to_dir` to recursively download all the files in that directory.
-
-Chech further options with (mget -h)
-
-E.g: download all the files
-
-```
-mget -o dstfolder /
-```
-Incremental mirror (deletes files not in the cloud so be careful with the output folder)
-
-```
-mget -o dstfolder -i -d /
-```
-
-## Download a file and generate a PDF with its annoations
-
-Use `geta` to download a file and generate a PDF document
-with its annotations.
-
-Please note that its support is very basic for now and only supports one type of pen for now, but
-there's work in progress to improve it.
-
-## Create a directoy
-
-Use `mkdir path_to_new_dir` to create a new directory
-
-## Remove a directory or a file
-
-Use `rm directory_or_file` to remove. If it's directory, it needs to be empty in order to be deleted.
-
-You can remove multiple entries at the same time.
-
-## Move/rename a directory or a file
-
-Use `mv source destination` to move or rename a file or directory.
-
-## Stat a directory or file
-
-Use `stat entry` to dump its metadata as reported by the Cloud API.
-
-# Run command non-interactively
-
-Add the commands you want to execute to the arguments of the binary.
-
-E.g: simple script to download all files from the cloud to your local machine
-
-```bash
-$ rmapi mget .
-```
-
-rMAPI will set the exit code to `0` if the command succeedes, or `1` if it fails.
-
-# Environment variables
-
-- `RMAPI_CONFIG`: filepath used to store authentication tokens. When not set, rmapi uses the file `.rmapi` in the home directory of the current user.
-- `RMAPI_TRACE=1`: enable trace logging.
-- `RMAPI_USE_HIDDEN_FILES=1`: use and traverse hidden files/directories (they are ignored by default).
-- `RMAPI_THUMBNAILS`: generate a thumbnail of the first page of a pdf document
-- `RMAPI_AUTH`: override the default authorization url
-- `RMAPI_DOC`: override the default document storage url
-- `RMAPI_HOST`: override all urls
-- `RMAPI_CONCURRENT`: sync15: maximum number of goroutines/http requests to use (default: 20)
-- `RMAPI_FORCE_SCHEMA_VERSION`: force a specific schema version (3 or 4) for the root index, overriding server detection
+| Variable | Effect |
+|---|---|
+| `RMAPI_HOST` | one host for auth, sync and pairing (a self-hosted cloud); wins over the config file |
+| `RMAPI_AUTH` | the auth host only |
+| `RMAPI_CONFIG` | the config file |
+| `RMAPI_CACHE_DIR` | the folder of the tree cache (default: the platform's cache folder, `rmapi`) |
+| `RMAPI_CA_FILE` | CA certificates (PEM) to trust instead of the built-in roots |
+| `RMAPI_CONCURRENT` | parallel downloads while reading the library (default 20) |
+| `RMAPI_TRACE` | `1` logs every request, `2` the steps |
+
+## What is different from the Go rmapi
+
+Fixed so far:
+
+- Every blob request names a file with an extension; the reMarkable cloud rejects bare names
+  ([ddvk/rmapi#62](https://github.com/ddvk/rmapi/issues/62)).
+- 429 and 5xx answers are retried with backoff, honoring `Retry-After`
+  ([ddvk/rmapi#50](https://github.com/ddvk/rmapi/issues/50)); an expired user token is renewed during a run.
+- The pairing prompt shows the configured host's page, not my.remarkable.com.
+- Hosts and a CA bundle can be set in the config file ([ddvk/rmapi#81](https://github.com/ddvk/rmapi/issues/81)).
+- An unparseable `~/.rmapi` no longer stops every command ([ddvk/rmapi#73](https://github.com/ddvk/rmapi/issues/73)).
+- The cache folder can be set, by `RMAPI_CACHE_DIR` or by a library caller
+  ([ddvk/rmapi#80](https://github.com/ddvk/rmapi/issues/80)).
+- Names with `/` can be reached, and a path through a name that is both a folder and a file goes through the folder
+  ([ddvk/rmapi#29](https://github.com/ddvk/rmapi/issues/29)).
+- A 400 when minting a user token says what it means: the account has no paired tablet or the device token was
+  revoked ([ddvk/rmapi#69](https://github.com/ddvk/rmapi/issues/69)).
+- `.metadata` and `.content` are read as the objects the tablet wrote, keeping every field.
+
+The write commands, when they land, keep document sizes right after a move, preserve unknown fields, write the
+content format the current firmware writes, move to the trash on `rm`, keep the library root's schema, and report a
+commit that did not happen as an error.
+
+## Building and contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+
+## License
+
+[AGPL-3.0](LICENSE), as the Go rmapi it is ported from. rmapi was written by Javier Uruen Val and is maintained by
+ddvk and its contributors.

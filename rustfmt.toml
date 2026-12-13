@@ -1,0 +1,3 @@
+# rustfmt: lines up to 120 characters, the width the code is written to.
+max_width = 120
+use_small_heuristics = "Max"
