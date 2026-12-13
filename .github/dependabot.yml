@@ -1,7 +1,6 @@
 # Dependabot opens a pull request when a dependency has a new version; CI tests it like any other change.
 # Minor and patch updates of one ecosystem arrive together in one pull request, major updates one by one.
 # Options: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
-# The Go sources are the reference for the port until they are removed, and are not updated.
 version: 2
 updates:
   - package-ecosystem: cargo

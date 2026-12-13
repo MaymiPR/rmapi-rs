@@ -10,7 +10,3 @@ indent_size = 4
 
 [*.{yml,yaml,json}]
 indent_size = 2
-
-# The Go reference sources
-[*.go]
-indent_style = tab

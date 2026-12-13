@@ -4,21 +4,18 @@ A command-line client for the reMarkable cloud and for self-hosted clouds such a
 download, move and export annotated documents from Linux, macOS or Windows. It is a Rust port of
 [ddvk/rmapi](https://github.com/ddvk/rmapi) that keeps document sizes, metadata and trash semantics correct.
 
-The port is in progress. The Go program it replaces stays in this repository as the reference until every command
-works the same way; [the plan](#status) lists what is done.
+Every command of the Go rmapi v0.0.35 is here, with the same names, flags and config file:
 
-## Status
-
-| Command | What it does | Rust |
-|---|---|---|
-| `help`, `version`, `reset` | offline commands | done |
-| `account` | the account the tokens belong to | done |
-| `refresh` | reads the library again | done |
-| `ls`, `stat` | list a folder, show an entry | done |
-| `cd`, `pwd`, `find`, `get`, `mget` | browse and download | done |
-| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | done |
-| `geta` | a PDF with the annotations | done |
-| interactive shell | `rmapi` without a command, with Tab completion | done |
+| Command | What it does |
+|---|---|
+| `help`, `version`, `reset` | offline commands |
+| `account` | the account the tokens belong to |
+| `refresh` | reads the library again |
+| `ls`, `stat` | list a folder, show an entry |
+| `cd`, `pwd`, `find`, `get`, `mget` | browse and download |
+| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library |
+| `geta` | a PDF with the annotations |
+| interactive shell | `rmapi` without a command, with Tab completion |
 
 ## Install
 
