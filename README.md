@@ -22,7 +22,12 @@ works the same way; [the plan](#status) lists what is done.
 
 ## Install
 
-Until the first release, build it with [Rust](https://www.rust-lang.org/tools/install) (stable):
+Download the archive for your system from the [latest release](https://github.com/MaymiPR/rmapi-rs/releases/latest):
+Linux, macOS and Windows, each for x86-64 and arm64 (Apple silicon included). It holds one binary, `rmapi` or
+`rmapi.exe`; put it on your `PATH`. `SHA256SUMS` lists the checksums, and every archive has a build provenance
+attestation (`gh attestation verify <archive> -R MaymiPR/rmapi-rs`).
+
+Or build it with [Rust](https://www.rust-lang.org/tools/install) (stable):
 
 ```sh
 cargo install --locked --git https://github.com/MaymiPR/rmapi-rs rmapi
