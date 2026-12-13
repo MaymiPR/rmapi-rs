@@ -9,7 +9,7 @@ use clap::Parser;
 use super::Shell;
 use super::read::{NodeJson, node_json};
 use rmapi::document::TRASH_ID;
-use rmapi::download::{safe_file_name, write_rmdoc};
+use rmapi::download::{fetch_files, safe_file_name, write_atomic, write_rmdoc};
 use rmapi::filetree::{NodeId, ROOT};
 
 #[derive(Parser)]
@@ -42,6 +42,28 @@ pub struct GetArgs {
     /// the argument is a document id, not a path
     #[arg(long)]
     id: bool,
+    /// the folder to write to (default: the current folder)
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+    source: String,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "geta",
+    about = "copy remote file to local and generate a PDF with its annotations",
+    disable_version_flag = true
+)]
+pub struct GetaArgs {
+    /// add page numbers
+    #[arg(short)]
+    p: bool,
+    /// all pages: keep notebook pages without annotations, and the PDF's outline
+    #[arg(short)]
+    a: bool,
+    /// annotations only, without the PDF
+    #[arg(short)]
+    n: bool,
     /// the folder to write to (default: the current folder)
     #[arg(short, long)]
     output: Option<PathBuf>,
@@ -140,6 +162,24 @@ impl Shell {
         write_rmdoc(self.session.transport.as_ref(), doc, &dest)
             .with_context(|| format!("failed to download file {}", node.name()))?;
         println!("OK");
+        Ok(())
+    }
+
+    pub(super) fn geta(&mut self, a: GetaArgs) -> Result<()> {
+        let t = &self.session.files;
+        let n = t.resolve(&a.source, self.cwd).ok().filter(|&n| !t.node(n).is_folder());
+        let node = t.node(n.ok_or_else(|| anyhow!("file doesn't exist"))?);
+        println!("downloading: [{}]...", a.source);
+        let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
+        let files = fetch_files(self.session.transport.as_ref(), doc)
+            .with_context(|| format!("Failed to download file {}", a.source))?;
+        let options = rmapi::annotate::Options { page_numbers: a.p, all_pages: a.a, annotations_only: a.n };
+        let pdf = rmapi::annotate::render(node.id(), doc.content.as_ref(), &files, &options)
+            .with_context(|| format!("Failed to generate annotations for {}", a.source))?;
+        let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
+        let dest = dir.join(format!("{}-annotations.pdf", safe_file_name(node.name())));
+        write_atomic(&dest, &pdf)?;
+        println!("Annotations generated in: {}", dest.display());
         Ok(())
     }
 

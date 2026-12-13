@@ -8,6 +8,24 @@ use crate::sync::{Doc, Remote};
 
 /// Writes `doc` as an `.rmdoc`: a zip of its files, each named as the cloud stores it (`<id>.metadata`,
 /// `<id>.content`, `<id>/<page>.rm`, ...). The file appears at `dest` only when it is complete.
+/// Every file of `doc`, by name.
+pub fn fetch_files(remote: &dyn Remote, doc: &Doc) -> Result<std::collections::HashMap<String, Vec<u8>>> {
+    doc.files.iter().map(|f| Ok((f.id.clone(), remote.get_blob(&f.hash, &f.id)?))).collect()
+}
+
+/// Writes `data` to `dest` through a temporary file, so `dest` is complete or absent.
+pub fn write_atomic(dest: &Path, data: &[u8]) -> Result<()> {
+    let tmp = dest.with_file_name(format!(
+        ".{}.part",
+        dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "download".into())
+    ));
+    let result = std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, dest));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(result?)
+}
+
 pub fn write_rmdoc(remote: &dyn Remote, doc: &Doc, dest: &Path) -> Result<()> {
     let tmp = dest.with_file_name(format!(
         ".{}.part",

@@ -17,7 +17,7 @@ works the same way; [the plan](#status) lists what is done.
 | `ls`, `stat` | list a folder, show an entry | done |
 | `cd`, `pwd`, `find`, `get`, `mget` | browse and download | done |
 | `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | done |
-| `geta` | a PDF with the annotations | next |
+| `geta` | a PDF with the annotations | done |
 | interactive shell | `rmapi` without a command, with Tab completion | done |
 
 ## Install
@@ -50,6 +50,7 @@ rmapi stat "/Books/A book"    # the entry's metadata as JSON
 rmapi find --tag work /       # everything tagged "work"; also --starred and a regular expression
 rmapi get "/Books/A book"     # A book.rmdoc in the current folder
 rmapi mget -i -o backup /     # the whole library as .rmdoc files, only what changed
+rmapi geta -p "/Books/A book" # A book-annotations.pdf: the PDF with strokes, highlights and typed text
 rmapi mkdir /Books/Papers     # a new folder
 rmapi put paper.pdf /Books    # upload a PDF, EPUB, .rm page or .rmdoc; --tag, --currentpage, --coverpage, --contrast
 rmapi put --force paper.pdf   # replace it (the old one goes to the trash); --content-only swaps just the PDF
@@ -132,7 +133,15 @@ Fixed so far:
 - A commit that loses the race with another client is tried again on the new library, and after ten tries it is an
   error, never a silent success.
 - `put dir\file.pdf` on Windows names the document `file`.
+- `geta` reads the pages from `.content`, so documents without a `.pagedata` (most on current firmware) export
+  ([ddvk/rmapi#60](https://github.com/ddvk/rmapi/issues/60)); it draws `.lines` version 6 strokes in their colors,
+  strokes anchored to typed text where the text is, the typed text itself, and highlights; a stroke in the margin
+  enlarges the page instead of being cut off ([ddvk/rmapi#83](https://github.com/ddvk/rmapi/issues/83)); and it
+  leaves no `.zip` behind.
 - `put --tag` tags the new document ([ddvk/rmapi#82](https://github.com/ddvk/rmapi/pull/82)).
+
+Known limits of `geta`: typed text is drawn as plain paragraphs in Helvetica (headings, bold and lists are not
+styled, and characters outside Latin-1 show as `?`), templates are not drawn, and EPUB documents are not supported.
 
 ## Building and contributing
 
