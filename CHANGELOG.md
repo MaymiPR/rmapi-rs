@@ -15,6 +15,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - `mkdir`, `put`, `mput`, `mv`, `rm` and `nuke`. `put` takes PDF, EPUB, `.rm` and `.rmdoc` files, with `--force`,
   `--content-only`, `--coverpage`, `--currentpage`, `--contrast`, `--tag` and `--legacy-content`. `rm --purge`
   deletes for good.
+- `geta` (`-p`, `-a`, `-n`, `-o`): a PDF of a document with its strokes, highlights and typed text, from `.lines`
+  versions 3, 5 and 6.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
@@ -35,3 +37,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - An uploaded `.rmdoc` keeps its metadata, and a document id already in the library is not reused.
 - The library root keeps its schema; a commit that keeps failing is reported as an error.
 - On Windows, `put dir\file.pdf` names the document `file`.
+- `geta` works without a `.pagedata`, draws strokes in their colors and in groups anchored to text, keeps strokes
+  in the margin by enlarging the page, and leaves no `.zip` behind.
+
+### Known issues
+
+- `geta` draws typed text as plain paragraphs without styles, does not draw templates, and does not export EPUBs.

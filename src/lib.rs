@@ -3,11 +3,13 @@
 //! [`Session`] signs in and mirrors the library; [`filetree::FileTree`] gives it paths. The `rmapi` binary is a
 //! command line and shell on top of this library.
 
+pub mod annotate;
 pub mod config;
 pub mod document;
 pub mod download;
 pub mod error;
 pub mod filetree;
+pub mod lines;
 pub mod ops;
 pub mod session;
 pub mod sync;
