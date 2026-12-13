@@ -8,10 +8,12 @@ pub mod document;
 pub mod download;
 pub mod error;
 pub mod filetree;
+pub mod ops;
 pub mod session;
 pub mod sync;
 pub mod token;
 pub mod transport;
+pub mod upload;
 
 pub use error::{Error, Result};
 pub use session::{Session, SessionOptions};

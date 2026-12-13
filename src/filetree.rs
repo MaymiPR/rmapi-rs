@@ -160,7 +160,7 @@ impl FileTree {
 
     /// The child called `name`. When a folder and a file share the name, a path that goes through it means the
     /// folder, and a path that ends with it means the first one found, the folder too.
-    fn child_by_name(&self, dir: NodeId, name: &str) -> Option<NodeId> {
+    pub fn child_by_name(&self, dir: NodeId, name: &str) -> Option<NodeId> {
         let mut hits = self.children(dir).filter(|&c| self.nodes[c].name() == name);
         let first = hits.next()?;
         if self.nodes[first].is_folder() {

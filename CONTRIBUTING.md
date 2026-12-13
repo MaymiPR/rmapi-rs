@@ -22,7 +22,7 @@ scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, tests
 
 | Where | Covers |
 |---|---|
-| unit tests in `src/` | config, tokens, index blobs, the tree and its cache, paths and patterns, metadata and content |
+| unit tests in `src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents |
 | `tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
 | `tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
 | `tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |

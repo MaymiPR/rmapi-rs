@@ -3,6 +3,7 @@
 mod browse;
 mod read;
 mod repl;
+mod write;
 
 use anyhow::{Result, bail};
 use clap::Parser;
@@ -30,6 +31,12 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("find", "find files recursively"),
     ("get", "copy remote file to local"),
     ("mget", "recursively copy remote directory to local"),
+    ("mkdir", "create a directory"),
+    ("put", "copy a local document to cloud"),
+    ("mput", "recursively copy local files to remote directory"),
+    ("mv", "mv file or directory"),
+    ("rm", "move entries to the trash (--purge deletes for good)"),
+    ("nuke", "deletes everything"),
     ("exit", "leave the shell"),
 ];
 
@@ -64,6 +71,12 @@ impl Shell {
             "find" => self.find(parse(words)?),
             "get" => self.get(parse(words)?),
             "mget" => self.mget(parse(words)?),
+            "mkdir" => self.mkdir(parse(words)?),
+            "put" => self.put(parse(words)?),
+            "mput" => self.mput(parse(words)?),
+            "mv" => self.mv(parse(words)?),
+            "rm" => self.rm(parse(words)?),
+            "nuke" => self.nuke(parse(words)?),
             other => bail!("unknown command '{other}', run `rmapi help`"),
         }
     }
