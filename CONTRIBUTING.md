@@ -25,6 +25,7 @@ scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, tests
 | unit tests in `src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents, `.lines` pages and the annotated PDF |
 | `tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
 | `tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
+| `tests/parity.rs` | the same commands through the Go rmapi and this one; runs with `RMAPI_GO_BIN` set and `--ignored` |
 | `tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
 
 A change to what rmapi does comes with a test.
@@ -46,6 +47,9 @@ A change to what rmapi does comes with a test.
    `## x.y.z (YYYY-MM-DD)`, and merge that through a pull request.
 3. The maintainer tags the merged commit `vx.y.z` and pushes the tag. A pushed release tag cannot be moved or
    deleted.
+4. `release.yml` checks the tag against `Cargo.toml`, builds and runs the binary on Linux, macOS and Windows for
+   x86-64 and arm64, and publishes the archives, `SHA256SUMS`, provenance attestations and the CHANGELOG section as
+   the GitHub release. Run it by hand to build the archives without publishing.
 
 ## Repository layout
 
@@ -69,10 +73,14 @@ A change to what rmapi does comes with a test.
 | `document` | `.metadata` and `.content` as JSON objects |
 | `filetree` | folders, paths and patterns |
 | `session` | signing in and opening the library |
+| `ops` | the changes a command makes, each one commit |
+| `sync::write` | changing documents, committing a new root |
+| `upload` | the files of a new document, `.rmdoc` archives |
+| `download` | `.rmdoc` archives and safe local file names |
+| `lines` | `.rm` pages of versions 3, 5 and 6 |
+| `annotate` | the PDF `geta` writes |
 
 ## Deviations from the standard
 
 - The Go sources of ddvk/rmapi stay in the tree, without CI, as the reference for the port until the Rust command
   line does everything they do; they are then removed in their own pull request.
-- There is no release workflow until the Rust command line does everything the Go one does, so that no release is
-  made of a half-ported program.
