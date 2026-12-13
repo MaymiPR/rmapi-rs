@@ -3,6 +3,7 @@
 pub mod index;
 pub mod memory;
 pub mod tree;
+pub mod write;
 
 pub use index::{Entry, Index, Schema};
 pub use tree::{Doc, Tree};

@@ -12,6 +12,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   config file.
 - `cd`, `pwd`, `find`, `get`, `mget` and the interactive shell with Tab completion of commands and paths. `get -o`
   picks the output folder.
+- `mkdir`, `put`, `mput`, `mv`, `rm` and `nuke`. `put` takes PDF, EPUB, `.rm` and `.rmdoc` files, with `--force`,
+  `--content-only`, `--coverpage`, `--currentpage`, `--contrast`, `--tag` and `--legacy-content`. `rm --purge`
+  deletes for good.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
@@ -25,3 +28,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - Downloaded files get safe local names: a document called `..` or `a/b` cannot write outside the output folder.
 - A download that fails leaves no partial `.rmdoc`.
 - A refused user token says that the account needs a paired tablet or a new pairing.
+- Document sizes in the library root stay the sum of the files after a move or an upload.
+- `rm` moves to the trash instead of deleting.
+- Writes keep unknown `.metadata` and `.content` fields; `mv` no longer rewrites the `.content`.
+- New documents use the current `.content` format (formatVersion 2).
+- An uploaded `.rmdoc` keeps its metadata, and a document id already in the library is not reused.
+- The library root keeps its schema; a commit that keeps failing is reported as an error.
+- On Windows, `put dir\file.pdf` names the document `file`.

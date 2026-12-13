@@ -16,8 +16,8 @@ works the same way; [the plan](#status) lists what is done.
 | `refresh` | reads the library again | done |
 | `ls`, `stat` | list a folder, show an entry | done |
 | `cd`, `pwd`, `find`, `get`, `mget` | browse and download | done |
-| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | next |
-| `geta` | a PDF with the annotations | planned |
+| `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library | done |
+| `geta` | a PDF with the annotations | next |
 | interactive shell | `rmapi` without a command, with Tab completion | done |
 
 ## Install
@@ -50,6 +50,12 @@ rmapi stat "/Books/A book"    # the entry's metadata as JSON
 rmapi find --tag work /       # everything tagged "work"; also --starred and a regular expression
 rmapi get "/Books/A book"     # A book.rmdoc in the current folder
 rmapi mget -i -o backup /     # the whole library as .rmdoc files, only what changed
+rmapi mkdir /Books/Papers     # a new folder
+rmapi put paper.pdf /Books    # upload a PDF, EPUB, .rm page or .rmdoc; --tag, --currentpage, --coverpage, --contrast
+rmapi put --force paper.pdf   # replace it (the old one goes to the trash); --content-only swaps just the PDF
+rmapi mput --src notes /Notes # a local folder tree, in one commit
+rmapi mv "/Books/A book" /Old # move, or rename with a new name as the destination
+rmapi rm "/Old/A book"        # to the trash; -r for a folder, --purge to delete for good
 rmapi                         # the interactive shell: cd, ls, get, ..., exit
 rmapi help                    # every command
 ```
@@ -113,10 +119,20 @@ Fixed so far:
 - Downloads get file names that are valid on every system and cannot leave the output folder: a document named
   `..` or `a/b` becomes `_.rmdoc` or `a_b.rmdoc`, and a download is complete or absent, never half written.
 - `mget -d` keeps the files of every document it saw, and `find` skips everything inside the trash.
-
-The write commands, when they land, keep document sizes right after a move, preserve unknown fields, write the
-content format the current firmware writes, move to the trash on `rm`, keep the library root's schema, and report a
-commit that did not happen as an error.
+- A document's size in the library root is the sum of its files after every change, so a moved document no longer
+  shows a size of 0 on the tablet.
+- `mv` and `rm` change only the `.metadata`, and every write keeps the fields rmapi does not know.
+- `rm` moves to the trash, as the tablet does; `rm --purge`, or `rm` of an entry already in the trash, deletes for
+  good.
+- New documents get the `.content` the current firmware writes (formatVersion 2), so the tablet does not rewrite
+  them; `put --legacy-content` writes the old format.
+- An uploaded `.rmdoc` keeps its own `.metadata`; only its folder, name and time change. Its id is not reused when
+  the library has it, unless `--force`.
+- The library root keeps the schema the server has, and a server that refuses schema 3 gets schema 4.
+- A commit that loses the race with another client is tried again on the new library, and after ten tries it is an
+  error, never a silent success.
+- `put dir\file.pdf` on Windows names the document `file`.
+- `put --tag` tags the new document ([ddvk/rmapi#82](https://github.com/ddvk/rmapi/pull/82)).
 
 ## Building and contributing
 

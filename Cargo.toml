@@ -12,6 +12,7 @@ dirs = "7.0.0"
 hex = "0.4.3"
 jiff = "1.1.1"
 log = "0.4.35"
+lopdf = { version = "0.48.0", default-features = false }
 regex = "1.13.2"
 rustyline = "19.0.0"
 serde = { version = "1.0.230", features = ["derive"] }
