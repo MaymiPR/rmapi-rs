@@ -30,7 +30,8 @@ pub struct Point {
     pub width: f32,
     /// How fast the pen moved, in the unit the pen models expect.
     pub speed: f32,
-    /// The tilt of the pen, in radians.
+    /// An angle in radians: the tilt of the pen in v3 and v5 files; in v6 files the direction the stroke moves
+    /// in, around the whole circle, which says nothing about how the pen is held.
     pub tilt: f32,
     /// The pressure, 0 to 1.
     pub pressure: f32,

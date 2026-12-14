@@ -205,7 +205,7 @@ fn line_value(mut v: Reader, version: u8) -> Result<Line> {
         let (speed, tilt, width, pressure) = if version == 1 {
             (pts.f32()?, pts.f32()?, pts.f32()?, pts.f32()?)
         } else {
-            // the compact form: quarter units, the tilt as a byte around the circle, pressure as a byte
+            // the compact form: quarter units, the direction as a byte around the circle, pressure as a byte
             let speed = pts.u16()? as f32 / 4.0;
             let width = pts.u16()? as f32 / 4.0;
             let tilt = pts.u8()? as f32 * std::f32::consts::TAU / 255.0;

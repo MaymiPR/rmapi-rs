@@ -279,11 +279,15 @@ impl Map {
 
 type Rgb = (f64, f64, f64);
 
-/// The colour a stroke is drawn in: the stored one, or the tablet's palette.
+/// The yellow of the highlighter, the colour a highlight with no colour of its own is drawn in.
+const HIGHLIGHT_YELLOW: [u8; 3] = [251, 247, 25];
+
+/// The colour a stroke is drawn in: the stored one (the colour tablets store it with every highlight, whose colour
+/// id is then 9 for all of them), or the tablet's palette.
 fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
     let c = match (line.rgb, line.color) {
         (Some(c), _) => c,
-        (_, 0 | 9) if highlighter => [251, 247, 25],
+        (_, 0 | 3 | 9 | 13) if highlighter => HIGHLIGHT_YELLOW,
         // the colours as a Paper Pro Move shows them, read off a screenshot of its screen (software 3.29.1)
         (_, 1 | 8) => [144, 144, 144],
         (_, 2) => [255, 255, 255],
@@ -294,6 +298,8 @@ fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
         (_, 7) => [255, 0, 0],
         (_, 11) => [0, 255, 255],
         (_, 12) => [255, 0, 255],
+        // a colour this palette does not know: a highlight stays a highlight instead of turning grey
+        _ if highlighter => HIGHLIGHT_YELLOW,
         _ => [0, 0, 0],
     };
     (c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0)
@@ -353,8 +359,13 @@ struct Paint {
 /// thicker and darker with pressure, a paintbrush thins out when it moves fast, and pencils leave graphite grain
 /// instead of a solid line. The calligraphy pen and the marker are drawn at the width the tablet stores, which
 /// already holds the pressure and the angle of the nib (compared with a Paper Pro Move's screen).
-fn paint(t: Tool, line: &Line, p: &Point, _last_width: f64, base: Rgb) -> Paint {
-    let (w, pressure, tilt, speed) = (p.width as f64, p.pressure.clamp(0.0, 1.0) as f64, p.tilt as f64, p.speed as f64);
+///
+/// Those models narrow a stroke by the tilt of the pen. Only v3 and v5 files store a tilt (`tilted`): the angle a
+/// v6 file stores is the direction the stroke moves in, and narrowing by it made pencil and paintbrush strokes
+/// change width, or vanish, with the direction they were drawn in.
+fn paint(t: Tool, line: &Line, p: &Point, tilted: bool, base: Rgb) -> Paint {
+    let tilt = if tilted { p.tilt as f64 } else { 0.0 };
+    let (w, pressure, speed) = (p.width as f64, p.pressure.clamp(0.0, 1.0) as f64, p.speed as f64);
     let scale = if line.scale > 0.0 { line.scale as f64 } else { 2.0 };
     let solid = |width: f64, color: Rgb| Paint { width, color, grain: None };
     match t {
@@ -400,7 +411,7 @@ fn run_length(t: Tool) -> usize {
     }
 }
 
-fn stroke_ops(line: &Line, m: &Map, s: &mut String) {
+fn stroke_ops(line: &Line, m: &Map, tilted: bool, s: &mut String) {
     let t = tool(line.brush);
     if line.points.is_empty() || t == Tool::Eraser {
         return;
@@ -436,7 +447,7 @@ fn stroke_ops(line: &Line, m: &Map, s: &mut String) {
     let first = &line.points[0];
     if line.points.iter().all(|p| (p.x - first.x).abs() < 0.05 && (p.y - first.y).abs() < 0.05) {
         // a tap of the pen: a line of no length is skipped by some pdf viewers, a filled dot is not
-        let ink = paint(t, line, first, 0.0, base);
+        let ink = paint(t, line, first, tilted, base);
         let r = (ink.width * scale).clamp(0.25, 30.0) / 2.0;
         let (x, y) = m.at(first.x as f64, first.y as f64);
         let k = r * 0.5523;
@@ -451,14 +462,12 @@ fn stroke_ops(line: &Line, m: &Map, s: &mut String) {
         return;
     }
     let step = run_length(t);
-    let mut last_width = 0.0;
     let mut from = 0;
     s.push_str("/RmInk gs\n");
     while from < line.points.len() {
         // each run starts on the last point of the one before, so the stroke has no gaps
         let to = from.saturating_add(step).saturating_add(1).min(line.points.len());
-        let ink = paint(t, line, &line.points[from], last_width, base);
-        last_width = ink.width;
+        let ink = paint(t, line, &line.points[from], tilted, base);
         let width = (ink.width * scale).clamp(0.25, 30.0);
         let (r, g, b) = ink.color;
         match ink.grain {
@@ -518,7 +527,7 @@ fn draw_ops(page: &Page, m: &Map) -> String {
         s.push_str(&text_ops(&page.text, m));
     }
     for line in &page.lines {
-        stroke_ops(line, m, &mut s);
+        stroke_ops(line, m, page.version < 6, &mut s);
     }
     s.push_str("Q\n");
     s
@@ -758,13 +767,15 @@ fn fonts() -> Dictionary {
 fn ext_gstates() -> Dictionary {
     let mut d = dictionary! {
         "RmInk" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0 },
-        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 0.4, "ca" => 0.4 },
-        "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25 },
+        // highlights and shading multiply with the page, so they lie under its text instead of greying it, the way
+        // ink on the tablet's screen does
+        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 0.6, "ca" => 0.6, "BM" => "Multiply" },
+        "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25, "BM" => "Multiply" },
     };
     // opacities in sixteenths, for shaders that store their own
     for k in 1..=16 {
         let a = k as f32 / 16.0;
-        d.set(format!("RmA{k}"), dictionary! { "Type" => "ExtGState", "CA" => a, "ca" => a });
+        d.set(format!("RmA{k}"), dictionary! { "Type" => "ExtGState", "CA" => a, "ca" => a, "BM" => "Multiply" });
     }
     d
 }
