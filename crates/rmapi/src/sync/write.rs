@@ -185,8 +185,8 @@ impl Tree {
     }
 
     /// Applies `change` and points the root at the result. `change` runs again on a freshly mirrored tree when
-    /// another client wrote first; it uploads whatever blobs it needs. When the result is the root the tree already
-    /// stands on, nothing is written: the server keeps its root and generation, and no tablet is told to sync.
+    /// another client wrote first; it uploads whatever blobs it needs. When the result is byte for byte the root the
+    /// tree already stands on, nothing is written: the server keeps its root and generation, and no tablet is told to sync.
     pub fn commit(
         &mut self,
         remote: &dyn Remote,
@@ -205,7 +205,9 @@ impl Tree {
             loop {
                 let mut rows: Vec<Entry> = self.docs.iter().map(|d| d.entry.clone()).collect();
                 let (bytes, hash) = Index::serialize(schema, &mut rows)?;
-                if hash == self.hash {
+                // under schema 3 the root hash leaves sizes out, so the same hash with other bytes (a size
+                // corrected) is still written
+                if hash == self.hash && remote.get_blob(&hash, "root.docSchema").is_ok_and(|b| b == bytes) {
                     return Ok(());
                 }
                 remote.put_blob(&hash, "root.docSchema", &bytes)?;
@@ -328,6 +330,26 @@ mod tests {
         .unwrap();
         assert_eq!(r.root().generation, before.generation + 1);
         assert_eq!(t.hash, r.root().hash);
+    }
+
+    #[test]
+    fn a_commit_that_only_corrects_sizes_is_written() {
+        for schema in [Schema::V3, Schema::V4] {
+            let r = MemoryRemote::new();
+            let a = put_doc(&r, "a", &meta("A", "DocumentType", ""), Some("{}"));
+            let right = a.size;
+            put_root(&r, schema, vec![Entry { size: right + 7, ..a }]);
+            let mut t = Tree::default();
+            t.mirror(&r, 1).unwrap();
+            let before = r.root();
+            t.commit(&r, false, 1, |_, _| Ok(())).unwrap();
+            assert_eq!(r.root().generation, before.generation + 1, "{schema:?}: the corrected root is written");
+            assert_eq!(root_rows(&r).1[0].size, right, "{schema:?}");
+            // and once it is right, the same commit writes nothing
+            let after = r.root();
+            t.commit(&r, false, 1, |_, _| Ok(())).unwrap();
+            assert_eq!(r.root(), after, "{schema:?}: a true no-op writes no root");
+        }
     }
 
     /// A library with a good document "a", "bad" whose .metadata is not JSON, and "gone" whose index blob is missing.
