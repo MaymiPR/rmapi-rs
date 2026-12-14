@@ -64,6 +64,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- `geta` and `export::render` draw the ink of a PDF page turned by `/Rotate` (on the page or inherited) where the
+  tablet showed it, and an export of the ink alone keeps the turn on its blank pages. `export::pdf_page_sizes` gives
+  the size a viewer shows, turned: a 612 x 792 page turned a quarter is 792 wide.
 - `geta`: without template files, lined, margin and grid pages are ruled as the tablet's own template files rule
   them: the rows, the first line and the margin line in the tablet's places on every paper size.
 - `geta`: typed text sits where the tablet's own PDF export puts it. A title or subheading on the first line is
