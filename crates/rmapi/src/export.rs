@@ -223,6 +223,78 @@ fn page_box(doc: &Document, page: ObjectId) -> (f64, f64, f64, f64) {
     (r[0], r[1], w, h)
 }
 
+/// How a page is shown: its box as [`page_box`] gives it, and the quarter turns of its `/Rotate` (inherited from its
+/// parents), clockwise, 0 to 3.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shown {
+    llx: f64,
+    lly: f64,
+    w: f64,
+    h: f64,
+    turns: u8,
+}
+
+impl Shown {
+    fn of(doc: &Document, page: ObjectId) -> Shown {
+        let (llx, lly, w, h) = page_box(doc, page);
+        Shown { llx, lly, w, h, turns: rotation(doc, page) }
+    }
+
+    /// The width and height a viewer shows, in points.
+    fn size(&self) -> (f64, f64) {
+        if self.turns % 2 == 1 { (self.h, self.w) } else { (self.w, self.h) }
+    }
+
+    /// The matrix from the shown page (origin at its lower left, y up) to the page's own space, `a b c d e f`.
+    fn matrix(&self) -> [f64; 6] {
+        let (x, y, w, h) = (self.llx, self.lly, self.w, self.h);
+        match self.turns {
+            1 => [0.0, 1.0, -1.0, 0.0, x + w, y],
+            2 => [-1.0, 0.0, 0.0, -1.0, x + w, y + h],
+            3 => [0.0, -1.0, 1.0, 0.0, x, y + h],
+            _ => [1.0, 0.0, 0.0, 1.0, x, y],
+        }
+    }
+
+    /// `matrix` as a content stream operator.
+    fn cm(&self) -> String {
+        let m = self.matrix();
+        format!("{} {} {} {} {:.2} {:.2} cm", m[0], m[1], m[2], m[3], m[4], m[5])
+    }
+
+    /// A point of the shown page in the page's own space.
+    fn page_point(&self, x: f64, y: f64) -> (f64, f64) {
+        let m = self.matrix();
+        (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5])
+    }
+
+    /// A box of the shown page, `[x0, y0, x1, y1]`, in the page's own space.
+    fn box_to_page(&self, b: [f64; 4]) -> [f64; 4] {
+        let (a, c) = (self.page_point(b[0], b[1]), self.page_point(b[2], b[3]));
+        [a.0.min(c.0), a.1.min(c.1), a.0.max(c.0), a.1.max(c.1)]
+    }
+}
+
+/// The quarter turns of a page's `/Rotate`, inherited from its parents; a value that is not a multiple of 90 counts
+/// as none, as viewers do.
+fn rotation(doc: &Document, page: ObjectId) -> u8 {
+    let mut at = Some(page);
+    let mut guard = 0;
+    while let Some(id) = at {
+        let Ok(d) = doc.get_dictionary(id) else { break };
+        if let Ok(v) = d.get(b"Rotate") {
+            let deg = doc.dereference(v).ok().and_then(|(_, o)| o.as_i64().ok()).unwrap_or(0);
+            return if deg % 90 == 0 { (deg / 90).rem_euclid(4) as u8 } else { 0 };
+        }
+        at = d.get(b"Parent").and_then(Object::as_reference).ok();
+        guard += 1;
+        if guard > 64 {
+            break;
+        }
+    }
+    0
+}
+
 /// A copy of page `id` with the attributes it inherits from its parents written into it.
 fn flattened(doc: &Document, id: ObjectId) -> Result<Dictionary> {
     let mut dict = doc.get_dictionary(id).map_err(pdf_error)?.clone();
@@ -1189,7 +1261,7 @@ fn pdf_with_ink(
         let mut dict = originals[&src].clone();
         if o.annotations_only {
             let mut blank = Dictionary::new();
-            for k in [b"MediaBox".as_slice(), b"CropBox"] {
+            for k in [b"MediaBox".as_slice(), b"CropBox", b"Rotate"] {
                 if let Ok(v) = dict.get(k) {
                     blank.set(k, v.clone());
                 }
@@ -1205,19 +1277,22 @@ fn pdf_with_ink(
         } else {
             doc.add_object(dict)
         };
-        let bx = page_box(&doc, page);
-        let (ox, oy, w, h) = bx;
-        let mut m = Map::new(ox, oy, w, h, s.paper);
+        // the ink is drawn on the page as it is shown, turned by its /Rotate, and placed with a matrix
+        let shown = Shown::of(&doc, page);
+        let (w, h) = shown.size();
+        let mut m = Map::new(0.0, 0.0, w, h, s.paper);
         if s.drawn.as_ref().is_some_and(|p| p.version == 6) && !m.turned {
             // software 3.x measures x from the middle of the PDF page and y from its top, at a fixed scale (see the
             // module docs); the reader counts x from the left of the paper, so its middle is the page's middle
             let f = crate::ink::Frame::pdf_page(w, h);
             m.scale = w / f.w;
-            m.ox = ox - (f.x + s.paper.w / 2.0) * m.scale;
+            m.ox = -(f.x + s.paper.w / 2.0) * m.scale;
         }
         let ops = s.drawn.as_ref().map(|p| draw_ops(p, &m, fonts)).unwrap_or_default();
+        let ops = if ops.is_empty() { ops } else { format!("q {}\n{ops}\nQ\n", shown.cm()) };
         overlay(&mut doc, page, ops, &resources)?;
-        grow_box(&mut doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m, fonts)), bx);
+        let ink = s.drawn.as_ref().and_then(|p| ink_bounds(p, &m, fonts)).map(|b| shown.box_to_page(b));
+        grow_box(&mut doc, page, ink, (shown.llx, shown.lly, shown.w, shown.h));
         kids.push(page);
     }
     if kids.is_empty() {
@@ -1227,13 +1302,14 @@ fn pdf_with_ink(
 }
 
 /// The size in points of each page of a PDF, in page order: what a viewer shows of it (its crop box, else its media
-/// box). With [`crate::ink::Frame::pdf_page`], where each page lies in page units.
+/// box), turned by its `/Rotate`: a page of 612 x 792 points turned a quarter is 792 wide. With
+/// [`crate::ink::Frame::pdf_page`], where each page lies in page units.
 pub fn pdf_page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64)>> {
     let mut doc = Document::load_mem(pdf).map_err(pdf_error)?;
     if doc.is_encrypted() {
         doc.decrypt("").map_err(|e| Error::Format(format!("the PDF is encrypted: {e}")))?;
     }
-    Ok(doc.get_pages().into_values().map(|p| page_box(&doc, p)).map(|(_, _, w, h)| (w, h)).collect())
+    Ok(doc.get_pages().into_values().map(|p| Shown::of(&doc, p).size()).collect())
 }
 
 /// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export. `tilted`
@@ -1302,8 +1378,10 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
 fn finish(mut doc: Document, kids: Vec<ObjectId>, o: &Options) -> Result<Vec<u8>> {
     if o.page_numbers {
         for (n, &page) in kids.iter().enumerate() {
-            let (llx, lly, w, _) = page_box(&doc, page);
-            let ops = format!("q 0 g BT /RmF0 8 Tf {:.2} {:.2} Td ({}) Tj ET Q\n", llx + w - 20.0, lly + 10.0, n + 1);
+            // in the lower right corner of the page as it is shown
+            let shown = Shown::of(&doc, page);
+            let (w, _) = shown.size();
+            let ops = format!("q {} 0 g BT /RmF0 8 Tf {:.2} 10.00 Td ({}) Tj ET Q\n", shown.cm(), w - 20.0, n + 1);
             let content = doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes()));
             let d = doc.get_dictionary_mut(page).map_err(pdf_error)?;
             let mut contents = match d.get(b"Contents") {
