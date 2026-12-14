@@ -98,7 +98,7 @@ fn strokes_move_between_frames() {
     let s = stroke(17, &[(0.0, 0.0), (100.0, 0.0)]);
     // a PDF page as large as a Move's screen onto the Move's notebook paper
     let pdf = Frame::pdf_page(260.2205, 462.61417);
-    assert!((pdf.w - 816.80).abs() < 0.01 && (pdf.x + 408.40).abs() < 0.01 && pdf.y == 0.0);
+    assert!((pdf.w - 820.42).abs() < 0.01 && (pdf.x + 410.21).abs() < 0.01 && pdf.y == 0.0);
     let paper = Frame::paper(820.0, 1458.0);
     let t = pdf.onto(&paper);
     let moved = s.transformed(t);

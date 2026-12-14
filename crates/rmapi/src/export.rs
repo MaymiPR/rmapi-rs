@@ -11,7 +11,7 @@
 //!
 //! On a PDF page, software 3 (`.rm` version 6) places ink at a fixed 226 units per inch, whatever the size of the page
 //! and of the tablet's screen: with scene coordinates `(x, y)`, x from the middle of the page and y down from its
-//! top, a point lands at `(llx + w / 2 + x * 72 / 226, lly + h - y * 72 / 226)` on a page box `(llx, lly, w, h)`.
+//! top, a point lands at `(llx + w / 2 + x * 72 / 227, lly + h - y * 72 / 227)` on a page box `(llx, lly, w, h)`.
 //! Checked against a Paper Pro Move's screen, which shows a 260 x 463 pt page across its 954 pixels, and the same
 //! rule as the reMarkable 2 and Paper Pro use. Older pages, and landscape pages the tablet turns, are fitted to the
 //! paper instead.
