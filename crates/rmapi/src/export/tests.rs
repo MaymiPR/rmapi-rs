@@ -878,3 +878,29 @@ fn shaders_lighten_when_fast_on_screen() {
     assert!(svg_lines(&[line(6.0)], false, true).contains("stroke-opacity=\"0.90\""));
     assert!(svg_lines(&[line(40.0)], false, true).contains("stroke-opacity=\"0.80\""));
 }
+
+/// Pencils as the tablet's screen shows them: the grain of software 3 thins out below pressure 0.95, those of
+/// software 2 by three masks; the PDF keeps its graphite.
+#[test]
+fn pencils_are_as_dense_as_the_tablets_screen_shows_them() {
+    let pt = |pressure: f32| Point { x: 0.0, y: 0.0, speed: 4.0, width: 6.0, tilt: 0.0, pressure };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    assert!(near(screen_ink(14, &pt(0.5)), 0.40) && near(screen_ink(14, &pt(0.75)), 0.885));
+    assert!(near(screen_ink(14, &pt(0.1)), 0.0) && near(screen_ink(13, &pt(1.0)), 1.0));
+    assert!(near(screen_ink(1, &pt(0.5)), 0.140) && near(screen_ink(1, &pt(0.8)), 0.504));
+    assert!(near(screen_ink(1, &pt(0.95)), 0.661) && near(screen_ink(7, &pt(0.2)), 0.661));
+    let line = |brush: i32| Line {
+        brush,
+        color: 0,
+        rgb: None,
+        alpha: None,
+        id: None,
+        scale: 2.0,
+        points: (0..3).map(|i| Point { x: i as f32 * 10.0, ..pt(0.5) }).collect(),
+    };
+    // on screen: the full stored width, as dense as the grain; in the PDF's look: graphite 0.875 of it
+    let screen = svg_lines(&[line(14)], false, true);
+    assert!(screen.contains("stroke-width=\"6.00\"") && screen.contains("stroke-opacity=\"0.4\""), "{screen}");
+    let pdf = svg_lines(&[line(14)], false, false);
+    assert!(pdf.contains("stroke-width=\"5.25\""), "{pdf}");
+}

@@ -64,6 +64,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   marker at its full stored width, a software 3 one lighter when moved fast, a software 2 one with its light
   stipple. The PDF export keeps the widths of the tablet's export.
 - `ink::svg` draws a software 3 shader a fifth lighter when moved fast, as the tablet's screen does.
+- `ink::svg` draws pencils as dense as the tablet's screen shows them, at their full stored width: a software 3
+  pencil's grain fills a fifth of the line at pressure 0.4 and all of it from about 0.95, a mechanical pencil is
+  always dense, and a software 2 pencil shows one of its three masks by pressure. The PDF keeps its graphite.
 - `geta` and `ink::svg` draw colours from the tablet's own palette: red, green, pink, cyan, purple and the yellows
   as the tablet holds them, and the pale blue, orange and light grey of ids 14 to 16, which were black. A
   highlighter without a colour is the tablet's light yellow, and one in its quarter-strength black is laid over the
