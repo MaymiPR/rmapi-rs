@@ -131,6 +131,20 @@ cafile: /path/to/ca.pem
 | `RMAPI_CONCURRENT` | parallel downloads while reading the library (default 20) |
 | `RMAPI_TRACE` | `1` logs every request, `2` the steps |
 
+## Fonts
+
+`geta` sets typed text in IBM Plex Sans and Noto Serif, which ship with rmapi and come close to the tablet's own
+fonts. reMarkable's fonts are not part of rmapi and cannot be shipped. If you have your own copies of reMarkable Sans
+and reMarkable Serif Small, put them in a folder and pass it as `geta --fonts <folder>` (a library user passes
+`Fonts::from_dir`): typed text is then set in them at the tablet's sizes.
+
+- The folder holds `.ttf`, `.otf` or `.ttc` files, directly in it. A file is recognised by the family and weight in
+  its own names, else by a file name such as `reMarkableSans-Medium.ttf`.
+- The faces used are reMarkable Sans Regular, Italic, Medium (second subheadings), SemiBold, Bold and Bold Italic,
+  and reMarkable Serif Small Regular, Italic and Bold (titles and first subheadings). Any face the folder lacks
+  stays in the shipped fonts.
+- Getting the files: to be written.
+
 ## What is different from the Go rmapi
 
 Fixed so far:
@@ -173,7 +187,8 @@ Fixed so far:
 - `geta` draws each pen as the tablet does (pressure, tilt, pencil grain), typed text as the tablet lays it out
   (headings, lists, check boxes, bold and italic, in open fonts of nearly the same widths), notebook pages on sheets
   the size of the tablet they were written on, and their templates: ruled from the name for lines, grids and dots,
-  or from the tablet's own `.template` files with `--templates <folder>`.
+  or from the tablet's own `.template` files with `--templates <folder>`. With `--fonts <folder>`, typed text is set in
+  your own copies of reMarkable Sans and reMarkable Serif Small, exactly as the tablet sets it (see Fonts).
 - `put --tag` tags the new document ([ddvk/rmapi#82](https://github.com/ddvk/rmapi/pull/82)).
 - Failures exit with codes that say what failed, and `-json` covers what the write commands did (see Scripts).
 - `patch` replaces files inside a document, and `get --extract` writes them as plain files.

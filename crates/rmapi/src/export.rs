@@ -17,7 +17,7 @@
 //! paper instead.
 
 use crate::error::{Error, Result};
-use crate::fonts;
+use crate::fonts::Fonts;
 use crate::lines::{self, Line, Page, Point, TextRun};
 use crate::templates::{Drawn, Seg, Shape, Templates};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
@@ -551,7 +551,7 @@ fn win_ansi(text: &str) -> String {
 }
 
 /// Content stream operators drawing a page's highlights, typed text and ink.
-fn draw_ops(page: &Page, m: &Map) -> String {
+fn draw_ops(page: &Page, m: &Map, fonts: &Fonts) -> String {
     let mut s = String::from("q 1 J 1 j\n");
     for r in &page.rects {
         let line = Line { brush: 5, color: r.color, rgb: r.rgb, alpha: None, id: None, scale: 0.0, points: vec![] };
@@ -568,7 +568,7 @@ fn draw_ops(page: &Page, m: &Map) -> String {
         s.push_str(&shape_ops(&page.shapes, m));
     }
     if !page.text.is_empty() {
-        s.push_str(&text_ops(&page.text, m));
+        s.push_str(&text_ops(&page.text, m, fonts));
     }
     for line in &page.lines {
         stroke_ops(line, m, page.version < 6, &mut s);
@@ -768,14 +768,14 @@ fn shape_ops(shapes: &[Shape], m: &Map) -> String {
 
 /// Typed text: every letter drawn as its outline, and the same text invisible on top, so a viewer can search and
 /// select it (in the standard font, where letters outside Western European ones are `?`).
-fn text_ops(runs: &[TextRun], m: &Map) -> String {
+fn text_ops(runs: &[TextRun], m: &Map, fonts: &Fonts) -> String {
     let (r, g, b) = crate::lines::v6::TEXT_INK;
     let mut s = format!("q /RmInk gs {r:.3} {g:.3} {b:.3} rg\n");
     for t in runs {
         let mut x = t.x;
         for c in t.text.chars() {
             if !c.is_whitespace() {
-                let (path, upm) = fonts::outline(t.face, c);
+                let (path, upm) = fonts.outline(t.face, c);
                 if !path.is_empty() {
                     let (px, py) = m.at(x as f64, t.y as f64);
                     let k = t.size as f64 / upm as f64 * m.scale;
@@ -784,7 +784,7 @@ fn text_ops(runs: &[TextRun], m: &Map) -> String {
                     s.push_str(&format!("q {matrix} {px:.2} {py:.2} cm\n{path}f\nQ\n"));
                 }
             }
-            x += fonts::advance(t.face, c, t.size);
+            x += fonts.advance(t.face, c, t.size);
         }
     }
     // the invisible copy, each run stretched to the width it is drawn at
@@ -792,7 +792,7 @@ fn text_ops(runs: &[TextRun], m: &Map) -> String {
     for t in runs {
         let (x, y) = m.at(t.x as f64, t.y as f64);
         let size = t.size as f64 * m.scale;
-        let drawn = fonts::width(t.face, &t.text, t.size) as f64 * m.scale;
+        let drawn = fonts.width(t.face, &t.text, t.size) as f64 * m.scale;
         let standard: f64 = t.text.chars().map(|c| helvetica_width(c) as f64).sum::<f64>() / 1000.0 * size;
         let stretch = if standard > 0.0 { (drawn / standard * 100.0).clamp(10.0, 1000.0) } else { 100.0 };
         let matrix = if m.turned { "0 -1 1 0" } else { "1 0 0 1" };
@@ -965,7 +965,7 @@ pub fn sheet_ops(
     drawn: Option<&Page>,
     landscape: bool,
 ) -> (f64, f64, String) {
-    let (w, h, ops, _) = sheet(templates, template, paper, drawn, landscape);
+    let (w, h, ops, _) = sheet(templates, Fonts::free(), template, paper, drawn, landscape);
     (w, h, ops)
 }
 
@@ -980,6 +980,7 @@ pub fn paper_of(page: Option<&Page>, document: Option<Paper>) -> Paper {
 /// [`sheet_ops`], with the map of device units to the sheet.
 fn sheet(
     templates: &Templates,
+    fonts: &Fonts,
     template: &str,
     paper: Paper,
     drawn: Option<&Page>,
@@ -991,7 +992,7 @@ fn sheet(
         (w, h) = (h, w);
         let m = Map::new(0.0, 0.0, w, h, paper);
         if let Some(p) = drawn {
-            ops = draw_ops(p, &m);
+            ops = draw_ops(p, &m, fonts);
         }
         (w, h, ops, m)
     } else {
@@ -1002,14 +1003,14 @@ fn sheet(
         ops = template_ops(templates, template, paper.w, paper.h, height, scale, h);
         let m = Map { ox: 0.0, oy: 0.0, h, scale, turned: false, paper_h: paper.h };
         if let Some(p) = drawn {
-            ops.push_str(&draw_ops(p, &m));
+            ops.push_str(&draw_ops(p, &m, fonts));
         }
         (w, h, ops, m)
     }
 }
 
 /// The area the ink of a page covers on the PDF page, padded by the half width of the widest stroke.
-fn ink_bounds(page: &Page, m: &Map) -> Option<[f64; 4]> {
+fn ink_bounds(page: &Page, m: &Map, fonts: &Fonts) -> Option<[f64; 4]> {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     let mut add = |x: f64, y: f64| {
         let (x, y) = m.at(x, y);
@@ -1026,7 +1027,7 @@ fn ink_bounds(page: &Page, m: &Map) -> Option<[f64; 4]> {
     }
     for t in &page.text {
         add(t.x as f64, (t.y - t.size) as f64);
-        add((t.x + fonts::width(t.face, &t.text, t.size)) as f64, t.y as f64);
+        add((t.x + fonts.width(t.face, &t.text, t.size)) as f64, t.y as f64);
     }
     (b[0] <= b[2]).then_some(b)
 }
@@ -1065,6 +1066,11 @@ struct Sheet {
 ///
 /// With [`Options::all_pages`] and a PDF that nothing was drawn on, the PDF comes back as it is.
 pub fn render(a: &Archive, templates: &Templates, o: &Options) -> Result<Vec<u8>> {
+    render_with(a, templates, Fonts::free(), o)
+}
+
+/// [`render`], with typed text set in `fonts` (the owner's own reMarkable fonts, see [`Fonts::from_dir`]).
+pub fn render_with(a: &Archive, templates: &Templates, fonts: &Fonts, o: &Options) -> Result<Vec<u8>> {
     let pdf = a.payload.as_ref().filter(|_| a.payload_ext == ".pdf");
     let plain = o.all_pages && !o.page_numbers && !o.annotations_only;
     if let Some(data) = pdf.filter(|_| plain && a.rm.is_empty()) {
@@ -1077,7 +1083,7 @@ pub fn render(a: &Archive, templates: &Templates, o: &Options) -> Result<Vec<u8>
     let (mut unsupported, mut said) = (0, None);
     let mut sheets: Vec<Sheet> = Vec::new();
     for (i, (id, target)) in a.pages.iter().enumerate() {
-        let drawn = match a.rm.get(id).map(|d| lines::parse(d)) {
+        let drawn = match a.rm.get(id).map(|d| lines::parse_with(d, fonts)) {
             Some(Ok(p)) => Some(p),
             Some(Err(e)) => {
                 if lines::version(&a.rm[id]).is_some_and(|v| !matches!(v, 3 | 5 | 6)) {
@@ -1100,7 +1106,7 @@ pub fn render(a: &Archive, templates: &Templates, o: &Options) -> Result<Vec<u8>
         log::warn!("{unsupported} page(s) use an unknown .rm format and are exported without ink");
     }
     match pdf {
-        Some(data) => pdf_with_ink(data, sheets, templates, a.landscape, o),
+        Some(data) => pdf_with_ink(data, sheets, templates, fonts, a.landscape, o),
         None => {
             let kept: Vec<Sheet> = sheets.into_iter().filter(|s| o.all_pages || s.drawn.is_some()).collect();
             if kept.is_empty() {
@@ -1118,7 +1124,7 @@ pub fn render(a: &Archive, templates: &Templates, o: &Options) -> Result<Vec<u8>
             let resources = drawing_resources(&mut doc);
             let kids = kept
                 .iter()
-                .map(|s| new_sheet(&mut doc, templates, s, a.landscape, &resources))
+                .map(|s| new_sheet(&mut doc, templates, fonts, s, a.landscape, &resources))
                 .collect::<Result<Vec<_>>>()?;
             finish(doc, kids, o)
         }
@@ -1129,11 +1135,12 @@ pub fn render(a: &Archive, templates: &Templates, o: &Options) -> Result<Vec<u8>
 fn new_sheet(
     doc: &mut Document,
     templates: &Templates,
+    fonts: &Fonts,
     s: &Sheet,
     landscape: bool,
     resources: &[(&'static str, Dictionary)],
 ) -> Result<ObjectId> {
-    let (w, h, ops, m) = sheet(templates, &s.template, s.paper, s.drawn.as_ref(), landscape);
+    let (w, h, ops, m) = sheet(templates, fonts, &s.template, s.paper, s.drawn.as_ref(), landscape);
     let content = doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes()));
     let mut res = Dictionary::new();
     for (key, d) in resources {
@@ -1145,7 +1152,7 @@ fn new_sheet(
         "Resources" => res,
         "Contents" => content,
     });
-    grow_box(doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m)), (0.0, 0.0, w, h));
+    grow_box(doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m, fonts)), (0.0, 0.0, w, h));
     Ok(page)
 }
 
@@ -1154,6 +1161,7 @@ fn pdf_with_ink(
     data: &[u8],
     sheets: Vec<Sheet>,
     templates: &Templates,
+    fonts: &Fonts,
     landscape: bool,
     o: &Options,
 ) -> Result<Vec<u8>> {
@@ -1175,7 +1183,7 @@ fn pdf_with_ink(
     let mut used = HashSet::new();
     for s in &sheets {
         let Some(src) = s.target.and_then(|t| source.get(t).copied()) else {
-            kids.push(new_sheet(&mut doc, templates, s, landscape, &resources)?);
+            kids.push(new_sheet(&mut doc, templates, fonts, s, landscape, &resources)?);
             continue;
         };
         let mut dict = originals[&src].clone();
@@ -1207,9 +1215,9 @@ fn pdf_with_ink(
             m.scale = w / f.w;
             m.ox = ox - (f.x + s.paper.w / 2.0) * m.scale;
         }
-        let ops = s.drawn.as_ref().map(|p| draw_ops(p, &m)).unwrap_or_default();
+        let ops = s.drawn.as_ref().map(|p| draw_ops(p, &m, fonts)).unwrap_or_default();
         overlay(&mut doc, page, ops, &resources)?;
-        grow_box(&mut doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m)), bx);
+        grow_box(&mut doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m, fonts)), bx);
         kids.push(page);
     }
     if kids.is_empty() {

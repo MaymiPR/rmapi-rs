@@ -10,7 +10,7 @@
 
 use super::{Line, Page, Point, Rect, TextRun};
 use crate::error::{Error, Result};
-use crate::fonts::{self, Face};
+use crate::fonts::{Face, Fonts};
 use crate::templates::{Rgb, Seg, Shape};
 use std::collections::{BTreeSet, HashMap};
 
@@ -576,17 +576,16 @@ struct Set {
 /// Move, software 3.29.1) sets titles in reMarkable Serif at 64, first subheadings in it at 46, second subheadings in
 /// reMarkable Sans Medium at 36 and body text in reMarkable Sans at 32, and puts the baselines of a title, a first
 /// subheading, a second subheading and body text 115.36, 85.75 and 63.29 apart, and paragraphs of body text and of
-/// lists 69.55 apart. Our sizes are those at which the free faces are as wide as the tablet's (IBM Plex Sans 1.012
-/// and its Medium 1.014 times the tablet's size, Noto Serif 0.92 times it). A first line of body text has its
+/// lists 69.55 apart. These are the sizes laid out at; each face is drawn at its scale ([`Fonts::scale`]). A first line of body text has its
 /// baseline 32.5 below the top and the lines of a paragraph that wraps are 45.5 apart (two screenshots of the same
 /// tablet); body text to a title is 169 (rMObsidian).
-const BODY: Set = Set { face: Face::Sans, size: 32.4, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
+const BODY: Set = Set { face: Face::Sans, size: 32.0, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
 const TITLE: Set =
-    Set { face: Face::Serif, size: 58.9, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
+    Set { face: Face::Serif, size: 64.0, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
 const SUB1: Set =
-    Set { face: Face::Serif, size: 42.3, first: 4.0 + 0.925 * 46.0, above: 81.0, below: 19.75, pitch: 66.0 };
+    Set { face: Face::Serif, size: 46.0, first: 4.0 + 0.925 * 46.0, above: 81.0, below: 19.75, pitch: 66.0 };
 const SUB2: Set =
-    Set { face: Face::SansMedium, size: 36.5, first: 4.0 + 0.925 * 36.0, above: 66.0, below: 30.79, pitch: 48.0 };
+    Set { face: Face::SansMedium, size: 36.0, first: 4.0 + 0.925 * 36.0, above: 66.0, below: 30.79, pitch: 48.0 };
 /// An empty title is a line of body text 31 higher (measured on the same tablet); other empty paragraphs are
 /// lines of body text.
 const EMPTY_TITLE_EXTRA: f32 = 31.0;
@@ -619,16 +618,17 @@ struct Cell {
 }
 
 /// Splits a paragraph into lines that fit `room`, breaking after spaces (a word longer than a line is cut).
-fn wrap(cells: &[Cell], room: f32, size: f32) -> Vec<&[Cell]> {
+fn wrap<'c>(cells: &'c [Cell], room: f32, size: f32, fonts: &Fonts) -> Vec<&'c [Cell]> {
+    let advance = |c: &Cell| fonts.advance(c.face, c.c, size * fonts.scale(c.face));
     let mut lines = Vec::new();
     let (mut from, mut width, mut last_space) = (0usize, 0.0f32, None::<usize>);
     for i in 0..cells.len() {
-        let a = fonts::advance(cells[i].face, cells[i].c, size);
+        let a = advance(&cells[i]);
         if i > from && width + a > room && cells[i].c != ' ' {
             let cut = last_space.filter(|s| *s >= from).map(|s| s + 1).unwrap_or(i);
             lines.push(&cells[from..cut]);
             from = cut;
-            width = cells[from..i].iter().map(|c| fonts::advance(c.face, c.c, size)).sum();
+            width = cells[from..i].iter().map(advance).sum();
             last_space = cells[from..i].iter().rposition(|c| c.c == ' ').map(|p| p + from);
         }
         width += a;
@@ -713,7 +713,7 @@ fn marker(kind: Kind, level: usize, x: f32, baseline: f32, out: &mut Vec<Shape>)
 /// Lays the text out like the tablet does. Returns the lines of text, the marks of lists (and the line through
 /// ticked items), and for every character the baseline of its line, which ink written on that line is stored
 /// relative to (a newline belongs to the line it ends).
-fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
+fn layout(t: &RootText, fonts: &Fonts) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
     let seq: Vec<(Id, Id, Id)> = t.chars.iter().map(|c| (c.0, c.1, c.2)).collect();
     let order = sequence(&seq);
     // paragraphs: (id of the newline before it, its letters with their inline bold and italic)
@@ -771,7 +771,7 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
         };
         let left = t.x + if listed { LIST_X + level as f32 * LEVEL_X } else { MARGIN };
         let room = t.x + t.width - MARGIN - left;
-        let lines = if cells.is_empty() { vec![&cells[..]] } else { wrap(&cells, room, set.size) };
+        let lines = if cells.is_empty() { vec![&cells[..]] } else { wrap(&cells, room, set.size, fonts) };
         // the newline that starts this paragraph ends the line before it: ink anchored to it stays on that line
         if let Some(prev) = baseline {
             anchors.insert(*start, prev);
@@ -784,11 +784,12 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
             if n == 0 {
                 marker(kind, level, left, line_base, &mut marks);
                 if let Some(label) = &label {
-                    let w = fonts::width(Face::Sans, label, set.size);
+                    let size = set.size * fonts.scale(Face::Sans);
+                    let w = fonts.width(Face::Sans, label, size);
                     runs.push(TextRun {
                         x: left - NUMBER_GAP - w,
                         y: line_base,
-                        size: set.size,
+                        size,
                         face: Face::Sans,
                         text: label.clone(),
                     });
@@ -805,13 +806,13 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
                 run.get_or_insert_with(|| TextRun {
                     x,
                     y: line_base,
-                    size: set.size,
+                    size: set.size * fonts.scale(cell.face),
                     face: cell.face,
                     text: String::new(),
                 })
                 .text
                 .push(cell.c);
-                let a = fonts::advance(cell.face, cell.c, set.size);
+                let a = fonts.advance(cell.face, cell.c, set.size * fonts.scale(cell.face));
                 if !cell.c.is_whitespace() {
                     end = x + a;
                 }
@@ -1019,8 +1020,8 @@ pub(super) fn markdown(data: &[u8]) -> Result<Option<String>> {
 
 /// Everything drawn on a v6 page: layers from bottom to top, hidden layers left out, strokes moved to
 /// the text line they belong to.
-pub(super) fn parse(data: &[u8]) -> Result<Page> {
-    let (mut page, _) = scene(data)?;
+pub(super) fn parse(data: &[u8], fonts: &Fonts) -> Result<Page> {
+    let (mut page, _) = scene_with(data, fonts)?;
     let half = page.size.unwrap_or(DEFAULT_PAPER).0 / 2.0;
     // from "x = 0 is the middle" to "x = 0 is the left edge"
     page.lines.iter_mut().flat_map(|l| l.points.iter_mut()).for_each(|p| p.x += half);
@@ -1044,6 +1045,10 @@ pub(super) fn parse(data: &[u8]) -> Result<Page> {
 /// A v6 page in the scene's own coordinates (x = 0 in the middle of the page), with the label of the layer of each
 /// of its strokes.
 pub(crate) fn scene(data: &[u8]) -> Result<(Page, Vec<String>)> {
+    scene_with(data, Fonts::free())
+}
+
+fn scene_with(data: &[u8], fonts: &Fonts) -> Result<(Page, Vec<String>)> {
     if data.len() < HEADER_LEN {
         return Err(bad("too short".into()));
     }
@@ -1105,7 +1110,7 @@ pub(crate) fn scene(data: &[u8]) -> Result<(Page, Vec<String>)> {
     let mut anchors = HashMap::new();
     match &text {
         Some(t) => {
-            let (runs, marks, a) = layout(t);
+            let (runs, marks, a) = layout(t, fonts);
             page.text = runs;
             page.shapes = marks;
             anchors = a;
@@ -1153,6 +1158,10 @@ pub(crate) fn scene(data: &[u8]) -> Result<(Page, Vec<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse(d: &[u8]) -> Result<Page> {
+        super::parse(d, Fonts::free())
+    }
 
     fn page(name: &str) -> Page {
         parse(&std::fs::read(format!("{}/tests/fixtures/rm6/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap()
@@ -1298,10 +1307,10 @@ mod tests {
             .map(|(i, c)| (c.0, if i == 0 { END } else { (1, 9 + i as u64) }, END, c.3))
             .collect();
         let t = RootText { chars, styles: HashMap::new(), x: -468.0, y: 234.0, width: 936.0 };
-        let (runs, _, anchors) = layout(&t);
+        let (runs, _, anchors) = layout(&t, Fonts::free());
         assert!(runs.len() > 3, "{} lines", runs.len());
         for r in &runs {
-            let w = fonts::width(r.face, r.text.trim_end(), r.size);
+            let w = Fonts::free().width(r.face, r.text.trim_end(), r.size);
             assert!(r.x + w <= -468.0 + 936.0 + 1.0, "line too wide: {}", r.text);
         }
         // the first baseline is 32.5 below the text's top, ink is anchored to the baseline, wrapped lines are 45.5
@@ -1328,7 +1337,7 @@ mod tests {
         styles.insert(newline(0), numbered(2));
         styles.insert(newline(2), numbered(3));
         let t = RootText { chars, styles, x: -468.0, y: 234.0, width: 936.0 };
-        let (runs, _, _) = layout(&t);
+        let (runs, _, _) = layout(&t, Fonts::free());
         let shown: Vec<&str> = runs.iter().map(|r| r.text.as_str()).collect();
         assert_eq!(shown, ["1.", "one", "2.", "two", "plain", "1.", "again"]);
         // the number sits in the indent, the text right of it
@@ -1348,7 +1357,7 @@ mod tests {
         let mut styles = HashMap::new();
         styles.insert(END, Style { stamp: (1, 1), code: 2, kind: None, word: None });
         let t = RootText { chars, styles, x: -370.0, y: 234.0, width: 740.0 };
-        let (runs, _, anchors) = layout(&t);
+        let (runs, _, anchors) = layout(&t, Fonts::free());
         assert_eq!(runs.iter().map(|r| (r.text.as_str(), r.y)).collect::<Vec<_>>(), [("ab", 234.0 + 32.5 + 100.55)]);
         assert_eq!(anchors[&(1, 10)], 234.0 + 32.5, "the newline ends the empty title's line");
         assert_eq!(anchors[&(1, 11)], 367.05);
@@ -1389,6 +1398,27 @@ mod tests {
         let Seg::M(bx, by) = boxes[0].segs[0] else { panic!() };
         let (bx, by) = (bx - 1.25, by - 1.25);
         assert!((check.x as f64 - bx - 41.34).abs() < 0.01 && (check.y as f64 - by - 24.93).abs() < 0.01, "{bx} {by}");
+    }
+
+    /// With the owner's own Sans (played by a renamed copy of IBM Plex Sans), body text is set at the tablet's size
+    /// and the shipped serif keeps its scale; the baselines stay where the tablet puts them.
+    #[test]
+    fn the_owners_fonts_are_set_at_the_tablets_sizes() {
+        let dir = tempfile::tempdir().unwrap();
+        let plex =
+            std::fs::read(format!("{}/assets/fonts/IBMPlexSans-Regular.ttf", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        std::fs::write(dir.path().join("reMarkableSans-Regular.ttf"), plex).unwrap();
+        let own = Fonts::from_dir(dir.path());
+        let page = crate::lines::page_with_markdown("# Title\nBody text\n1. Number", uuid::Uuid::nil()).unwrap();
+        let (mine, free) = (crate::lines::parse_with(&page, &own).unwrap(), crate::lines::parse(&page).unwrap());
+        let run = |p: &Page, w: &str| p.text.iter().find(|r| r.text == w).map(|r| (r.size, r.y)).unwrap();
+        assert_eq!(run(&mine, "Body text"), (32.0, run(&free, "Body text").1));
+        assert_eq!(run(&free, "Body text").0, 32.4);
+        assert_eq!(run(&mine, "Title"), run(&free, "Title"));
+        assert!((run(&mine, "Title").0 - 64.0 * 0.92).abs() < 1e-4);
+        // the list number is set in the owner's Sans too, and still ends the same gap before its text
+        let (n, t) = (mine.text.iter().find(|r| r.text == "1.").unwrap(), run(&mine, "Number"));
+        assert_eq!((n.size, n.y), (32.0, t.1));
     }
 
     /// A page written on a Paper Pro Move (software 3.29) with every list kind at three depths.

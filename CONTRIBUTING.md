@@ -88,7 +88,7 @@ library has no HTTP client, and a program brings its own store by implementing `
 | `lines::text` | the typed text of a v6 page changed to match Markdown, as the tablet changes it |
 | `export` | the PDF `geta` writes |
 | `ink` | strokes of a v6 page read out, moved between page frames, written into a layer, drawn as SVG |
-| `fonts` | the fonts typed text is set in, from `crates/rmapi/assets/fonts` (SIL Open Font License) |
+| `fonts` | the fonts typed text is set in, from `crates/rmapi/assets/fonts` (SIL Open Font License), or an owner's own folder (`Fonts::from_dir`); no reMarkable font is ever committed, tests use renamed free fonts |
 | `templates` | page templates drawn from the tablet's `.template` files |
 
 The binary, in `crates/rmapi-cli/src/`: `main.rs` reads the flags, `cli/` holds the commands and the shell.
