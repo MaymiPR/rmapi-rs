@@ -1,9 +1,11 @@
 //! The fonts typed text is laid out and drawn with.
 //!
 //! The reMarkable sets typed text in reMarkable Sans and titles in reMarkable Serif, fonts of its notes app that
-//! cannot be shipped. Noto Sans and EB Garamond (both SIL Open Font License, in `assets/fonts` with their licences) have nearly the same
-//! widths at the tablet's sizes, so lines break where they break on the tablet (measured by rMObsidian on a Paper
-//! Pro Move with software 3.29). Letters are drawn as outlines, so a PDF looks the same in every viewer and needs
+//! cannot be shipped. IBM Plex Sans and Noto Serif (both SIL Open Font License, in `assets/fonts` with their
+//! licences) stand in for them, chosen by measuring the tablet's own PDF export (a Paper Pro Move, software 3.29.1):
+//! Plex Sans has the tablet's x-height and cap height at the tablet's sizes, and its letters are within a few
+//! percent of the tablet's widths; Noto Serif has the nearest x-height of the free serifs measured. Letters these
+//! faces lack come from Noto Sans. Letters are drawn as outlines, so a PDF looks the same in every viewer and needs
 //! no font of its own; any language these fonts cover is drawn, not only Western European.
 
 use std::collections::HashMap;
@@ -13,40 +15,46 @@ use ttf_parser::{Face as TtfFace, GlyphId, OutlineBuilder};
 /// A face of the shipped fonts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Face {
-    /// Noto Sans: body text and lists.
+    /// IBM Plex Sans: body text and lists.
     Sans,
-    /// Noto Sans Italic.
+    /// IBM Plex Sans Italic.
     SansItalic,
-    /// Noto Sans SemiBold: second subheadings.
+    /// IBM Plex Sans SemiBold.
     SansSemiBold,
-    /// Noto Sans Bold.
+    /// IBM Plex Sans Bold.
     SansBold,
-    /// Noto Sans Bold Italic.
+    /// IBM Plex Sans Bold Italic.
     SansBoldItalic,
-    /// EB Garamond: titles and first subheadings.
+    /// Noto Serif: titles and first subheadings.
     Serif,
-    /// EB Garamond Italic.
+    /// Noto Serif Italic.
     SerifItalic,
-    /// EB Garamond Bold.
+    /// Noto Serif Bold.
     SerifBold,
+    /// IBM Plex Sans Medium: second subheadings.
+    SansMedium,
 }
 
-const FILES: [(Face, &[u8]); 8] = [
-    (Face::Sans, include_bytes!("../assets/fonts/NotoSans-Regular.ttf")),
-    (Face::SansItalic, include_bytes!("../assets/fonts/NotoSans-Italic.ttf")),
-    (Face::SansSemiBold, include_bytes!("../assets/fonts/NotoSans-SemiBold.ttf")),
-    (Face::SansBold, include_bytes!("../assets/fonts/NotoSans-Bold.ttf")),
-    (Face::SansBoldItalic, include_bytes!("../assets/fonts/NotoSans-BoldItalic.ttf")),
-    (Face::Serif, include_bytes!("../assets/fonts/EBGaramond-Regular.ttf")),
-    (Face::SerifItalic, include_bytes!("../assets/fonts/EBGaramond-Italic.ttf")),
-    (Face::SerifBold, include_bytes!("../assets/fonts/EBGaramond-Bold.ttf")),
+const FILES: [(Face, &[u8]); 9] = [
+    (Face::Sans, include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")),
+    (Face::SansItalic, include_bytes!("../assets/fonts/IBMPlexSans-Italic.ttf")),
+    (Face::SansSemiBold, include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")),
+    (Face::SansBold, include_bytes!("../assets/fonts/IBMPlexSans-Bold.ttf")),
+    (Face::SansBoldItalic, include_bytes!("../assets/fonts/IBMPlexSans-BoldItalic.ttf")),
+    (Face::Serif, include_bytes!("../assets/fonts/NotoSerif-Regular.ttf")),
+    (Face::SerifItalic, include_bytes!("../assets/fonts/NotoSerif-Italic.ttf")),
+    (Face::SerifBold, include_bytes!("../assets/fonts/NotoSerif-Bold.ttf")),
+    (Face::SansMedium, include_bytes!("../assets/fonts/IBMPlexSans-Medium.ttf")),
 ];
+
+/// Noto Sans, for letters the faces above lack.
+const FALLBACK: &[u8] = include_bytes!("../assets/fonts/NotoSans-Regular.ttf");
 
 impl Face {
     /// This face made bold (inline bold in a paragraph).
     pub fn bold(self) -> Face {
         match self {
-            Face::Sans | Face::SansSemiBold | Face::SansBold => Face::SansBold,
+            Face::Sans | Face::SansMedium | Face::SansSemiBold | Face::SansBold => Face::SansBold,
             Face::SansItalic | Face::SansBoldItalic => Face::SansBoldItalic,
             Face::Serif | Face::SerifItalic | Face::SerifBold => Face::SerifBold,
         }
@@ -56,7 +64,7 @@ impl Face {
     pub fn italic(self) -> Face {
         match self {
             Face::Sans | Face::SansItalic => Face::SansItalic,
-            Face::SansSemiBold | Face::SansBold | Face::SansBoldItalic => Face::SansBoldItalic,
+            Face::SansMedium | Face::SansSemiBold | Face::SansBold | Face::SansBoldItalic => Face::SansBoldItalic,
             Face::Serif | Face::SerifItalic => Face::SerifItalic,
             Face::SerifBold => Face::SerifBold,
         }
@@ -70,24 +78,27 @@ fn faces() -> &'static HashMap<Face, TtfFace<'static>> {
     })
 }
 
-/// The face and glyph that draw `c`: this face, else Noto Sans, else a question mark.
+fn fallback() -> &'static TtfFace<'static> {
+    static FALLBACK_FACE: OnceLock<TtfFace<'static>> = OnceLock::new();
+    FALLBACK_FACE.get_or_init(|| TtfFace::parse(FALLBACK, 0).expect("a font in assets/fonts is broken"))
+}
+
+/// The face and glyph that draw `c`: this face, else IBM Plex Sans, else Noto Sans, else a question mark.
 fn glyph(face: Face, c: char) -> (&'static TtfFace<'static>, GlyphId) {
     let all = faces();
     let f = &all[&face];
-    if let Some(g) = f.glyph_index(c) {
-        return (f, g);
-    }
-    let sans = &all[&Face::Sans];
-    if let Some(g) = sans.glyph_index(c) {
-        return (sans, g);
+    for font in [f, &all[&Face::Sans], fallback()] {
+        if let Some(g) = font.glyph_index(c) {
+            return (font, g);
+        }
     }
     (f, f.glyph_index('?').unwrap_or(GlyphId(0)))
 }
 
-/// Whether this face or its Noto Sans fallback has a letter for `c`.
+/// Whether this face or its fallbacks have a letter for `c`.
 pub fn has(face: Face, c: char) -> bool {
     let all = faces();
-    all[&face].glyph_index(c).is_some() || all[&Face::Sans].glyph_index(c).is_some()
+    [&all[&face], &all[&Face::Sans], fallback()].iter().any(|f| f.glyph_index(c).is_some())
 }
 
 /// How far `c` moves the pen at `size` (in the units `size` is in).
@@ -159,8 +170,9 @@ mod tests {
 
     #[test]
     fn the_fonts_load_and_measure() {
-        // Noto Sans: "n" is 0.618 em wide
-        assert_eq!(advance(Face::Sans, 'n', 1000.0), 618.0);
+        // IBM Plex Sans: "n" is 0.568 em wide
+        assert_eq!(advance(Face::Sans, 'n', 1000.0), 568.0);
+        assert!(advance(Face::SansMedium, 'n', 30.0) > advance(Face::Sans, 'n', 30.0));
         assert!(advance(Face::SansBold, 'n', 30.0) > advance(Face::Sans, 'n', 30.0));
         assert!(width(Face::Serif, "Title", 66.0) > 100.0);
         // letters outside Western European ones are drawn too
@@ -168,6 +180,8 @@ mod tests {
             assert!(!outline(Face::Sans, c).0.is_empty(), "{c}");
         }
         assert!(outline(Face::Sans, ' ').0.is_empty());
+        // a letter IBM Plex Sans lacks comes from Noto Sans
+        assert!(!outline(Face::Sans, '\u{180}').0.is_empty() && has(Face::Serif, '\u{180}'));
         let (a, upm) = outline(Face::SerifItalic, 'a');
         assert!(a.contains(" c\n") && a.ends_with("h\n") && upm == 1000.0);
         // a letter no font has becomes a question mark of the same face

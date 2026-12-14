@@ -576,16 +576,17 @@ struct Set {
 /// Move, software 3.29.1) sets titles in reMarkable Serif at 64, first subheadings in it at 46, second subheadings in
 /// reMarkable Sans Medium at 36 and body text in reMarkable Sans at 32, and puts the baselines of a title, a first
 /// subheading, a second subheading and body text 115.36, 85.75 and 63.29 apart, and paragraphs of body text and of
-/// lists 69.55 apart. Our sizes are those at which the free faces are as wide. A first line of body text has its
+/// lists 69.55 apart. Our sizes are those at which the free faces are as wide as the tablet's (IBM Plex Sans 1.012
+/// and its Medium 1.014 times the tablet's size, Noto Serif 0.92 times it). A first line of body text has its
 /// baseline 32.5 below the top and the lines of a paragraph that wraps are 45.5 apart (two screenshots of the same
 /// tablet); body text to a title is 169 (rMObsidian).
-const BODY: Set = Set { face: Face::Sans, size: 30.0, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
+const BODY: Set = Set { face: Face::Sans, size: 32.4, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
 const TITLE: Set =
-    Set { face: Face::Serif, size: 66.0, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
+    Set { face: Face::Serif, size: 58.9, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
 const SUB1: Set =
-    Set { face: Face::Serif, size: 50.0, first: 4.0 + 0.925 * 46.0, above: 81.0, below: 19.75, pitch: 66.0 };
+    Set { face: Face::Serif, size: 42.3, first: 4.0 + 0.925 * 46.0, above: 81.0, below: 19.75, pitch: 66.0 };
 const SUB2: Set =
-    Set { face: Face::SansSemiBold, size: 33.5, first: 4.0 + 0.925 * 36.0, above: 66.0, below: 30.79, pitch: 48.0 };
+    Set { face: Face::SansMedium, size: 36.5, first: 4.0 + 0.925 * 36.0, above: 66.0, below: 30.79, pitch: 48.0 };
 /// An empty title is a line of body text 31 higher (measured on the same tablet); other empty paragraphs are
 /// lines of body text.
 const EMPTY_TITLE_EXTRA: f32 = 31.0;
