@@ -1,10 +1,10 @@
 //! Commands that only read the library.
 
-use anyhow::{Result, anyhow};
+use anyhow::Result;
 use clap::Parser;
 use serde::Serialize;
 
-use super::Shell;
+use super::{Shell, not_found};
 use rmapi::filetree::{FileTree, NodeId};
 
 #[derive(Parser)]
@@ -100,7 +100,7 @@ impl Shell {
 
     pub(super) fn stat(&mut self, a: StatArgs) -> Result<()> {
         let t = &self.session.files;
-        let n = t.resolve(&a.path, self.cwd).map_err(|_| anyhow!("file doesn't exist"))?;
+        let n = t.resolve(&a.path, self.cwd).map_err(|_| not_found("file doesn't exist"))?;
         println!("{}", serde_json::to_string_pretty(&t.node(n).doc)?);
         Ok(())
     }

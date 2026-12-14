@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Result, anyhow, bail};
 use clap::Parser;
 
-use super::Shell;
+use super::{Shell, not_found};
 use rmapi::filetree::{NodeId, ROOT, TRASH, split_path};
 use rmapi::sync::Doc;
 use rmapi::upload::{self, ContentOptions, Kind};
+use serde_json::json;
 
 #[derive(Parser)]
 #[command(name = "mkdir", about = "create a directory", disable_version_flag = true)]
@@ -128,7 +129,7 @@ impl Shell {
         t.resolve(path, self.cwd)
             .ok()
             .filter(|&n| t.node(n).is_folder())
-            .ok_or_else(|| anyhow!("directory doesn't exist"))
+            .ok_or_else(|| not_found("directory doesn't exist"))
     }
 
     /// Runs a change and keeps the current folder, which moves to the top when the change removed it.
@@ -143,15 +144,18 @@ impl Shell {
     }
 
     pub(super) fn mkdir(&mut self, a: MkdirArgs) -> Result<()> {
-        if self.session.files.resolve(&a.dir, self.cwd).is_ok() {
-            println!("entry already exists");
-            return Ok(());
+        if let Ok(n) = self.session.files.resolve(&a.dir, self.cwd) {
+            self.say("entry already exists\n");
+            let id = self.session.files.node(n).id().to_string();
+            return self.result(self.entry_json(&id)?);
         }
         let (dir, name) = split_last(&a.dir).map_err(|_| anyhow!("invalid directory name"))?;
         let parent = self.folder(&dir)?;
         let parent_id = self.session.files.node(parent).id().to_string();
         let doc = self.session.prepare_folder(&parent_id, &name)?;
-        self.change(|s| s.insert(vec![doc]))
+        let id = doc.id().to_string();
+        self.change(|s| s.insert(vec![doc]))?;
+        self.result(self.entry_json(&id)?)
     }
 
     pub(super) fn put(&mut self, a: PutArgs) -> Result<()> {
@@ -178,10 +182,10 @@ impl Shell {
                 bail!("cannot replace directory with file");
             }
             if a.content_only {
-                print!("replacing PDF content of [{name}] with [{src}]...");
+                self.say(format!("replacing PDF content of [{name}] with [{src}]..."));
                 self.change(|s| s.replace_payload(id, &a.local_file))?;
-                println!("OK");
-                return Ok(());
+                self.say("OK\n");
+                return self.result(self.entry_json(id)?);
             }
             if !a.force {
                 bail!("entry already exists (use --force to recreate, --content-only to replace content)");
@@ -194,12 +198,13 @@ impl Shell {
             tags: a.tags.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
             legacy: a.legacy_content,
         };
-        print!("{} [{src}]...", if existing.is_some() { "replacing:" } else { "uploading:" });
+        self.say(format!("{} [{src}]...", if existing.is_some() { "replacing:" } else { "uploading:" }));
         let doc = self.session.prepare_upload(&parent_id, &a.local_file, None, &options)?;
+        let new_id = doc.id().to_string();
         let same_id = self.session.tree.doc(doc.id()).is_some();
         match (existing, same_id) {
             (_, true) if !a.force => {
-                println!();
+                self.say("\n");
                 bail!("a document with id {} is already in the library (use --force to replace it)", doc.id())
             }
             (_, true) => {
@@ -209,8 +214,8 @@ impl Shell {
             (Some((old, _)), false) => self.change(|s| s.replace(&old, doc))?,
             (None, false) => self.change(|s| s.insert(vec![doc]))?,
         }
-        println!("OK");
-        Ok(())
+        self.say("OK\n");
+        self.result(self.entry_json(&new_id)?)
     }
 
     pub(super) fn mput(&mut self, a: MputArgs) -> Result<()> {
@@ -297,9 +302,9 @@ impl Shell {
         }
         let t = &self.session.files;
         let n = if a.id {
-            t.by_doc_id(&a.document).ok_or_else(|| anyhow!("document with given ID doesn't exist"))?
+            t.by_doc_id(&a.document).ok_or_else(|| not_found("document with given ID doesn't exist"))?
         } else {
-            t.resolve(&a.document, self.cwd).map_err(|_| anyhow!("file doesn't exist"))?
+            t.resolve(&a.document, self.cwd).map_err(|_| not_found("file doesn't exist"))?
         };
         if t.node(n).is_folder() {
             bail!("cannot patch a directory");
@@ -312,17 +317,17 @@ impl Shell {
             put.push((file_name(&id, name), data));
         }
         let remove: Vec<String> = a.remove.iter().map(|n| file_name(&id, n)).collect();
-        println!("patching: [{}]...", t.node(n).name());
+        self.say(format!("patching: [{}]...\n", t.node(n).name()));
         self.change(|s| s.patch(&id, &put, &remove))?;
-        println!("OK");
-        Ok(())
+        self.say("OK\n");
+        self.result(self.entry_json(&id)?)
     }
 
     pub(super) fn mv(&mut self, a: MvArgs) -> Result<()> {
         let t = &self.session.files;
         let sources = t.resolve_many(&a.source, self.cwd, false)?;
         if sources.is_empty() {
-            bail!("no nodes found");
+            return Err(not_found("no nodes found"));
         }
         if sources.iter().any(|&n| n == ROOT || n == TRASH) {
             bail!("cannot move the top folder or the trash");
@@ -348,7 +353,7 @@ impl Shell {
                     bail!("cannot rename multiple entries; give a folder as the destination");
                 }
                 let (dir, name) = split_last(&a.destination)?;
-                let parent = self.folder(&dir).map_err(|_| anyhow!("cannot move, directory doesn't exist"))?;
+                let parent = self.folder(&dir).map_err(|_| not_found("cannot move, directory doesn't exist"))?;
                 let mut cur = Some(parent);
                 while let Some(c) = cur {
                     if c == sources[0] {
@@ -359,13 +364,16 @@ impl Shell {
                 vec![(t.node(sources[0]).id().to_string(), t.node(parent).id().to_string(), Some(name))]
             }
         };
-        self.change(|s| s.move_entries(&moves))
+        self.change(|s| s.move_entries(&moves))?;
+        let moved = moves.iter().map(|(id, _, _)| self.entry_json(id)).collect::<Result<Vec<_>>>()?;
+        self.result(moved.into())
     }
 
     pub(super) fn rm(&mut self, a: RmArgs) -> Result<()> {
         let t = &self.session.files;
         let mut trash = Vec::new();
         let mut purge = Vec::new();
+        let mut removed = Vec::new();
         for p in &a.paths {
             for n in t.resolve_many(p, self.cwd, false)? {
                 if n == ROOT || n == TRASH {
@@ -381,9 +389,11 @@ impl Shell {
                     in_trash |= c == TRASH;
                     cur = t.node(c).parent;
                 }
-                println!("deleting:  {}", node.name());
+                self.say(format!("deleting:  {}\n", node.name()));
                 let id = node.id().to_string();
-                if a.purge || in_trash { purge.push(id) } else { trash.push(id) }
+                let purged = a.purge || in_trash;
+                removed.push(json!({"id": id, "name": node.name(), "path": t.path(n), "purged": purged}));
+                if purged { purge.push(id) } else { trash.push(id) }
             }
         }
         self.change(|s| {
@@ -394,7 +404,8 @@ impl Shell {
                 s.purge(&purge)?;
             }
             Ok(())
-        })
+        })?;
+        self.result(removed.into())
     }
 
     pub(super) fn nuke(&mut self, _a: NukeArgs) -> Result<()> {

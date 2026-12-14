@@ -121,7 +121,8 @@ fn same_output_as_the_go_rmapi() {
         go_args.extend_from_slice(args);
         let g = run(go, &c, &go_args, &c.dir.path().join("go"));
         let r = run(rust, &c, &go_args, &c.dir.path().join("rust"));
-        let same = g.0 == r.0 && normalized(&line, &g.1) == normalized(&line, &r.1);
+        // The Go rmapi exits 1 on every failure; this one tells failures apart (README, "Exit codes").
+        let same = (g.0 == 0) == (r.0 == 0) && normalized(&line, &g.1) == normalized(&line, &r.1);
         let expected = DIFFERENT.iter().find(|(cmd, _)| *cmd == line);
         println!(
             "{} {line}",

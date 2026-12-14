@@ -18,6 +18,11 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - `geta` (`-p`, `-a`, `-n`, `-o`): a PDF of a document with its strokes, highlights and typed text, from `.lines`
   versions 3, 5 and 6.
 - Release archives for Linux, macOS and Windows on x86-64 and arm64, with checksums and provenance attestations.
+- `-json` prints the result of `put`, `mkdir`, `mv`, `rm`, `get`, `geta` and `patch`: the entries with their ids
+  and paths, and the files written.
+- Exit codes tell failures apart: 2 usage, 3 not found, 4 not signed in, 5 conflict, 6 the cloud.
+- `get --extract`: the document's files in a folder instead of an `.rmdoc`.
+- Static Linux binaries (`musl`) for x86-64 and arm64.
 - `patch`: replace, add or remove files inside a document in one commit, keeping its id (what `rmpatch` did next
   to the Go rmapi).
 - The library as its own crate, `rmapi`, documented, with the HTTP client behind the default `net` feature, so

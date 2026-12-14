@@ -54,7 +54,7 @@ fn ls_json_and_stat() {
     assert_eq!(v["Version"], 1);
 
     let (code, _, err) = c.rmapi(&["-ni", "stat", "/Nope"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3, "not found");
     assert!(err.contains("doesn't exist"), "{err}");
 }
 

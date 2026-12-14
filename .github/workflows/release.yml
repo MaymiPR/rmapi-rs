@@ -1,5 +1,5 @@
-# Build and release: builds the rmapi binary for Linux, macOS and Windows on x86-64 and arm64, checks that each one
-# runs, and publishes them as a GitHub release with checksums and build provenance attestations.
+# Build and release: builds the rmapi binary for Linux (glibc, and static with musl), macOS and Windows on x86-64
+# and arm64, checks that each one runs, and publishes them as a GitHub release with checksums and build provenance attestations.
 # Trigger: a pushed tag vx.y.z (publishes the release), and by hand (builds and checks; the archives are kept as run
 # artifacts, nothing is published).
 # Runners: one native runner per system and architecture, so no binary is cross-compiled or run under emulation.
@@ -69,6 +69,11 @@ jobs:
             runner: ubuntu-24.04
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
+          # Static binaries that run on any Linux, Alpine and other container images included.
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
           - target: x86_64-apple-darwin
             runner: macos-15-intel
           - target: aarch64-apple-darwin
@@ -88,7 +93,14 @@ jobs:
           persist-credentials: false
 
       - name: Rust stable
-        run: rustup toolchain install stable --profile minimal && rustup default stable
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add "$TARGET"
+
+      # The TLS library (aws-lc) is C, built with musl-gcc for the static binaries.
+      - name: musl C compiler
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
         with:
@@ -109,6 +121,11 @@ jobs:
           [ "$out" = "$VERSION" ] || { echo "::error::rmapi version printed '$out'"; exit 1; }
           help=$("$exe" help)
           grep -q geta <<< "$help"
+          if [[ "$TARGET" == *-musl ]]; then
+            info=$(file "$exe")
+            echo "$info"
+            grep -Eq 'statically linked|static-pie linked' <<< "$info" || { echo "::error::not a static binary"; exit 1; }
+          fi
 
       - name: Archive
         run: |

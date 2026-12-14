@@ -114,6 +114,6 @@ fn geta_draws_on_the_pdf() {
     assert_eq!(code, 1);
     assert!(err.contains("no pages") || err.contains("no annotated pages"), "{err}");
     let (code, _, err) = c.rmapi(&["-ni", "geta", "Nothing"]);
-    assert_eq!(code, 1);
+    assert_eq!(code, 3, "not found");
     assert!(err.contains("file doesn't exist"), "{err}");
 }

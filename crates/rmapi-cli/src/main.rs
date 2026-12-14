@@ -58,10 +58,7 @@ fn main() -> ExitCode {
         Some("help") => {
             return match cli::help(rest.get(1).map(String::as_str)) {
                 Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("Error: {e}");
-                    ExitCode::FAILURE
-                }
+                Err(e) => fail(&e),
             };
         }
         _ => {}
@@ -70,21 +67,21 @@ fn main() -> ExitCode {
     let options = SessionOptions { non_interactive, ..Default::default() };
     let session = match Session::open(options) {
         Ok(s) => s,
-        Err(e) => {
-            eprintln!("Error: {e}");
-            return ExitCode::FAILURE;
-        }
+        Err(e) => return fail(&e.into()),
     };
     let mut shell = cli::Shell::new(session, json);
     let result = if rest.is_empty() { shell.repl() } else { shell.run(&rest) };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.is::<cli::Stop>() => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("Error: {e:#}");
-            ExitCode::FAILURE
-        }
+        Err(e) => fail(&e),
     }
+}
+
+/// Prints the error and returns its exit code (see `cli::exit`).
+fn fail(e: &anyhow::Error) -> ExitCode {
+    eprintln!("Error: {e:#}");
+    ExitCode::from(cli::exit_code(e))
 }
 
 fn reset() -> ExitCode {

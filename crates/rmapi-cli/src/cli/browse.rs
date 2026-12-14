@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
 
-use super::Shell;
 use super::read::{NodeJson, node_json};
+use super::{Shell, not_found};
 use rmapi::document::TRASH_ID;
-use rmapi::download::{fetch_files, safe_file_name, write_atomic, write_rmdoc};
+use rmapi::download::{fetch_files, safe_file_name, write_atomic, write_extracted, write_rmdoc};
 use rmapi::filetree::{NodeId, ROOT};
 
 #[derive(Parser)]
@@ -45,6 +45,9 @@ pub struct GetArgs {
     /// the folder to write to (default: the current folder)
     #[arg(short, long)]
     output: Option<PathBuf>,
+    /// write the document's files into a folder of its name instead of an .rmdoc
+    #[arg(long)]
+    extract: bool,
     source: String,
 }
 
@@ -92,7 +95,7 @@ impl Shell {
         };
         let t = &self.session.files;
         let n = t.resolve(&target, self.cwd).ok().filter(|&n| t.node(n).is_folder());
-        self.cwd = n.ok_or_else(|| anyhow!("directory doesn't exist"))?;
+        self.cwd = n.ok_or_else(|| not_found("directory doesn't exist"))?;
         Ok(())
     }
 
@@ -104,7 +107,7 @@ impl Shell {
     pub(super) fn find(&mut self, a: FindArgs) -> Result<()> {
         let t = &self.session.files;
         let start = match &a.dir {
-            Some(d) => t.resolve(d, self.cwd).map_err(|_| anyhow!("start directory doesn't exist"))?,
+            Some(d) => t.resolve(d, self.cwd).map_err(|_| not_found("start directory doesn't exist"))?,
             None => self.cwd,
         };
         let re = a.pattern.as_deref().map(regex::Regex::new).transpose().context("failed to compile regexp")?;
@@ -147,29 +150,40 @@ impl Shell {
     pub(super) fn get(&mut self, a: GetArgs) -> Result<()> {
         let t = &self.session.files;
         let n = if a.id {
-            t.by_doc_id(&a.source).ok_or_else(|| anyhow!("document with given ID doesn't exist"))?
+            t.by_doc_id(&a.source).ok_or_else(|| not_found("document with given ID doesn't exist"))?
         } else {
-            t.resolve(&a.source, self.cwd).map_err(|_| anyhow!("file doesn't exist"))?
+            t.resolve(&a.source, self.cwd).map_err(|_| not_found("file doesn't exist"))?
         };
         let node = t.node(n);
         if node.is_folder() {
             bail!("cannot download a directory");
         }
         let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
-        let dest = dir.join(format!("{}.rmdoc", safe_file_name(node.name())));
-        println!("downloading: [{}]...", node.name());
+        self.say(format!("downloading: [{}]...\n", node.name()));
         let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
-        write_rmdoc(self.session.transport.as_ref(), doc, &dest)
-            .with_context(|| format!("failed to download file {}", node.name()))?;
-        println!("OK");
-        Ok(())
+        let remote = self.session.transport.as_ref();
+        let (dest, files) = if a.extract {
+            let dest = dir.join(safe_file_name(node.name()));
+            let written = write_extracted(remote, doc, &dest)
+                .with_context(|| format!("failed to download file {}", node.name()))?;
+            (dest, written)
+        } else {
+            let dest = dir.join(format!("{}.rmdoc", safe_file_name(node.name())));
+            write_rmdoc(remote, doc, &dest).with_context(|| format!("failed to download file {}", node.name()))?;
+            (dest.clone(), vec![dest])
+        };
+        self.say("OK\n");
+        let mut v = self.entry_json(node.id())?;
+        v["file"] = dest.display().to_string().into();
+        v["files"] = files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().into();
+        self.result(v)
     }
 
     pub(super) fn geta(&mut self, a: GetaArgs) -> Result<()> {
         let t = &self.session.files;
         let n = t.resolve(&a.source, self.cwd).ok().filter(|&n| !t.node(n).is_folder());
-        let node = t.node(n.ok_or_else(|| anyhow!("file doesn't exist"))?);
-        println!("downloading: [{}]...", a.source);
+        let node = t.node(n.ok_or_else(|| not_found("file doesn't exist"))?);
+        self.say(format!("downloading: [{}]...\n", a.source));
         let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
         let files = fetch_files(self.session.transport.as_ref(), doc)
             .with_context(|| format!("Failed to download file {}", a.source))?;
@@ -179,8 +193,10 @@ impl Shell {
         let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
         let dest = dir.join(format!("{}-annotations.pdf", safe_file_name(node.name())));
         write_atomic(&dest, &pdf)?;
-        println!("Annotations generated in: {}", dest.display());
-        Ok(())
+        self.say(format!("Annotations generated in: {}\n", dest.display()));
+        let mut v = self.entry_json(node.id())?;
+        v["file"] = dest.display().to_string().into();
+        self.result(v)
     }
 
     pub(super) fn mget(&mut self, a: MgetArgs) -> Result<()> {
@@ -190,7 +206,7 @@ impl Shell {
             bail!("not removing deleted files when the output folder is '.'");
         }
         let start = t.resolve(&a.remote_dir, self.cwd).ok().filter(|&n| t.node(n).is_folder());
-        let start = start.ok_or_else(|| anyhow!("directory doesn't exist"))?;
+        let start = start.ok_or_else(|| not_found("directory doesn't exist"))?;
         let mut keep: HashSet<PathBuf> = HashSet::from([target.clone()]);
         let mut failed = 0;
         std::fs::create_dir_all(&target)?;

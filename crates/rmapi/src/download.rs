@@ -1,9 +1,9 @@
-//! Downloading documents as `.rmdoc` files, and turning library names into safe local file names.
+//! Downloading documents as `.rmdoc` files or as plain files, and turning library names into safe local file names.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::sync::{Doc, Remote};
 
 /// Every file of `doc`, by name.
@@ -53,6 +53,29 @@ pub fn write_rmdoc(remote: &dyn Remote, doc: &Doc, dest: &Path) -> Result<()> {
             Err(e)
         }
     }
+}
+
+/// Writes every file of `doc` into the folder `dir` (created when missing) under the name the cloud stores it by:
+/// `dir/<id>.metadata`, `dir/<id>.content`, `dir/<id>/<page>.rm`, ..., the layout of an unzipped `.rmdoc`. Each file
+/// is complete or absent. Returns the paths written. A stored name that would leave `dir` (absolute, `..`, a
+/// backslash or a drive) is refused before anything is written.
+pub fn write_extracted(remote: &dyn Remote, doc: &Doc, dir: &Path) -> Result<Vec<PathBuf>> {
+    for f in &doc.files {
+        let bad = f.id.contains(['\\', ':']) || f.id.split('/').any(|p| p.is_empty() || p == "." || p == "..");
+        if bad {
+            return Err(Error::Format(format!("document {} holds a file named '{}'", doc.id(), f.id)));
+        }
+    }
+    let mut written = Vec::new();
+    for f in &doc.files {
+        let dest = dir.join(&f.id);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        write_atomic(&dest, &remote.get_blob(&f.hash, &f.id)?)?;
+        written.push(dest);
+    }
+    Ok(written)
 }
 
 /// A file name for a library name that is valid on Windows, macOS and Linux and cannot leave its folder: `/`, `\`,
@@ -122,5 +145,26 @@ mod tests {
         z.by_name("d.content").unwrap().read_to_string(&mut s).unwrap();
         assert_eq!(s, "{\"fileType\":\"pdf\"}");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "no partial file is left");
+    }
+
+    #[test]
+    fn extracted_files_keep_their_stored_names() {
+        let r = MemoryRemote::new();
+        let row = put_doc(&r, "d", &meta("D", "DocumentType", ""), Some("{}"));
+        put_root(&r, crate::sync::Schema::V3, vec![row]);
+        let mut t = Tree::default();
+        t.mirror(&r, 1).unwrap();
+        t.commit(&r, false, 1, |t, r| t.patch(r, "d", &[("d/p1.rm".into(), b"page".to_vec())], &[])).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("D");
+        let written = write_extracted(&r, t.doc("d").unwrap(), &out).unwrap();
+        assert_eq!(written.len(), 3);
+        assert_eq!(std::fs::read(out.join("d").join("p1.rm")).unwrap(), b"page");
+        assert_eq!(std::fs::read(out.join("d.content")).unwrap(), b"{}");
+
+        let doc = t.doc_mut("d").unwrap();
+        doc.files[0].id = "../escape.rm".into();
+        assert!(matches!(write_extracted(&r, t.doc("d").unwrap(), &out), Err(Error::Format(_))));
+        assert!(!dir.path().join("escape.rm").exists());
     }
 }
