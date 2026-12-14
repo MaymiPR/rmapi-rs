@@ -82,3 +82,11 @@ jobs:
 
       - name: Clippy, zero warnings
         run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Clippy, the library without the net feature
+        run: cargo clippy --locked -p rmapi --no-default-features --all-targets -- -D warnings
+
+      - name: Library documentation, zero warnings
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --no-deps -p rmapi

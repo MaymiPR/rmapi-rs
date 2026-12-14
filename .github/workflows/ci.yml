@@ -82,3 +82,6 @@ jobs:
 
       - name: Tests
         run: cargo test --locked
+
+      - name: Library tests without the net feature
+        run: cargo test --locked -p rmapi --no-default-features

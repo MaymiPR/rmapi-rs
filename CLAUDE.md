@@ -1,13 +1,15 @@
 # CLAUDE.md: instructions for working in rmapi-rs
 
 rmapi-rs is a command-line client for the reMarkable cloud and self-hosted clouds (AGPL-3.0), a Rust port of
-ddvk/rmapi. The library is `src/lib.rs` and its modules, the binary `src/main.rs` and `src/cli/`. The Go rmapi v0.0.35
-it replaces is on the `master` branch and in ddvk/rmapi. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+ddvk/rmapi. It is a workspace: the library `crates/rmapi` (the formats and the sync model, with the HTTP client,
+config and sign-in behind its default `net` feature) and the binary `crates/rmapi-cli` (`main.rs` and `cli/`).
+rmfakecloud-rs uses the library, pinned to a commit. The Go rmapi v0.0.35 it replaces is on the `master` branch and
+in ddvk/rmapi. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## The check
 
 ```text
-scripts/check.sh      markdown, yaml, workflows, shell, rustfmt, clippy, tests
+scripts/check.sh      markdown, yaml, workflows, shell, rustfmt, clippy, library docs, tests
 ```
 
 Run it before every push. It prints one `CHECK` line and exits 0 only when no step failed and none is incomplete.
@@ -17,10 +19,12 @@ Run it before every push. It prints one `CHECK` line and exits 0 only when no st
 - Branch from `main` (`feat/`, `fix/`, `docs/`, `chore/`, `ci/`); merge through a pull request with Lint and CI green.
   `master` mirrors the original project and is never changed here.
 - A change to what rmapi does has a test. Write paths are tested against `sync::memory::MemoryRemote` and the fake
-  cloud in `tests/common/`.
+  cloud in `crates/rmapi-cli/tests/common/`.
 - Never port a Go bug: sizes stay the sum of the file sizes, unknown JSON fields survive, a commit that did not happen
   is an error, `rm` moves to the trash, and the root keeps the schema the server has.
 - Command names, flags and the config file stay compatible with the Go rmapi.
+- Every public item of the library has rustdoc; another repository builds on it, so a breaking change to its API
+  is named in the pull request.
 - Documents: present tense, no em or en dashes.
 
 ## Never

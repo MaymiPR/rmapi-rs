@@ -5,19 +5,25 @@ use std::sync::Mutex;
 
 use super::Remote;
 use crate::error::{Error, Result};
-use crate::transport::RootInfo;
+use crate::sync::RootInfo;
 
 /// Blobs and a root, guarded by a mutex. Records every blob upload and root write.
 #[derive(Default)]
 pub struct MemoryRemote {
+    /// The recorded state.
     pub state: Mutex<MemoryState>,
 }
 
+/// What a [`MemoryRemote`] holds and records.
 #[derive(Default)]
 pub struct MemoryState {
+    /// Blobs by hash.
     pub blobs: HashMap<String, Vec<u8>>,
+    /// The current root.
     pub root: RootInfo,
+    /// Every accepted root write as (hash, new generation).
     pub root_writes: Vec<(String, i64)>,
+    /// Every blob upload as (hash, filename).
     pub uploads: Vec<(String, String)>,
     /// Root writes to refuse with a wrong generation before accepting one.
     pub refuse_root_writes: u32,
@@ -26,14 +32,17 @@ pub struct MemoryState {
 }
 
 impl MemoryRemote {
+    /// An empty server with an empty root at generation 0.
     pub fn new() -> MemoryRemote {
         MemoryRemote::default()
     }
 
+    /// The blob stored under `hash`, if any.
     pub fn blob(&self, hash: &str) -> Option<Vec<u8>> {
         self.state.lock().unwrap().blobs.get(hash).cloned()
     }
 
+    /// The current root.
     pub fn root(&self) -> RootInfo {
         self.state.lock().unwrap().root.clone()
     }

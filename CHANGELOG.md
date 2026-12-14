@@ -18,6 +18,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - `geta` (`-p`, `-a`, `-n`, `-o`): a PDF of a document with its strokes, highlights and typed text, from `.lines`
   versions 3, 5 and 6.
 - Release archives for Linux, macOS and Windows on x86-64 and arm64, with checksums and provenance attestations.
+- The library as its own crate, `rmapi`, documented, with the HTTP client behind the default `net` feature, so
+  other programs can use the formats and the sync model with a store of their own.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
