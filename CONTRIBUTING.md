@@ -22,7 +22,7 @@ scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, libra
 
 | Where | Covers |
 |---|---|
-| unit tests in `crates/rmapi/src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents, `.lines` pages and the annotated PDF |
+| unit tests in `crates/rmapi/src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents, `.lines` pages, the PDF export and templates |
 | `crates/rmapi/tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
 | `crates/rmapi/tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
 | `crates/rmapi-cli/tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
@@ -84,8 +84,10 @@ library has no HTTP client, and a program brings its own store by implementing `
 | `sync::diff` | what changed between two copies of the library |
 | `upload` | the files of a new document or folder, `.rmdoc` archives |
 | `download` | `.rmdoc` archives and safe local file names |
-| `lines` | `.rm` pages of versions 3, 5 and 6 |
-| `annotate` | the PDF `geta` writes |
+| `lines` | `.rm` pages of versions 3, 5 and 6, typed text laid out as the tablet does |
+| `export` | the PDF `geta` writes |
+| `fonts` | the fonts typed text is set in, from `crates/rmapi/assets/fonts` (SIL Open Font License) |
+| `templates` | page templates drawn from the tablet's `.template` files |
 
 The binary, in `crates/rmapi-cli/src/`: `main.rs` reads the flags, `cli/` holds the commands and the shell.
 

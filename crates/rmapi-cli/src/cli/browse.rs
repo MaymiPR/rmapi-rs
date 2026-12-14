@@ -10,7 +10,9 @@ use super::read::{NodeJson, node_json};
 use super::{Shell, not_found};
 use rmapi::document::TRASH_ID;
 use rmapi::download::{fetch_files, safe_file_name, write_atomic, write_extracted, write_rmdoc};
+use rmapi::export::{Archive, Options};
 use rmapi::filetree::{NodeId, ROOT};
+use rmapi::templates::Templates;
 
 #[derive(Parser)]
 #[command(name = "cd", about = "change directory", disable_version_flag = true)]
@@ -70,6 +72,9 @@ pub struct GetaArgs {
     /// the folder to write to (default: the current folder)
     #[arg(short, long)]
     output: Option<PathBuf>,
+    /// a folder of the tablet's .template files, drawn under notebook pages
+    #[arg(long, value_name = "DIR")]
+    templates: Option<PathBuf>,
     source: String,
 }
 
@@ -187,8 +192,9 @@ impl Shell {
         let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
         let files = fetch_files(self.session.transport.as_ref(), doc)
             .with_context(|| format!("Failed to download file {}", a.source))?;
-        let options = rmapi::annotate::Options { page_numbers: a.p, all_pages: a.a, annotations_only: a.n };
-        let pdf = rmapi::annotate::render(node.id(), doc.content.as_ref(), &files, &options)
+        let options = Options { page_numbers: a.p, all_pages: a.a, annotations_only: a.n, paper: None };
+        let templates = a.templates.map(Templates::from_dir).unwrap_or_default();
+        let pdf = rmapi::export::render(&Archive::from_files(&files), &templates, &options)
             .with_context(|| format!("Failed to generate annotations for {}", a.source))?;
         let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
         let dest = dir.join(format!("{}-annotations.pdf", safe_file_name(node.name())));
