@@ -52,7 +52,7 @@ fn strokes_round_trip_in_their_own_layer() {
     }
     let authors = new.authors().unwrap();
     assert_eq!(authors.iter().map(|a| a.0).collect::<Vec<_>>(), [1, 2]);
-    assert_eq!(authors[1].1, author(7).to_bytes_le());
+    assert_eq!(authors[1].1, *author(7).as_bytes());
 }
 
 #[test]
@@ -86,7 +86,7 @@ fn other_layers_and_the_tablets_strokes_stay() {
     assert_eq!(read.iter().map(|s| (s.layer.as_str(), s.tool)).collect::<Vec<_>>(), [("", 17), ("Carried", 15)]);
     // the page lists no authors, but its stroke is by author 1: we write as another number
     let f = File::parse(&out).unwrap();
-    let mine = f.authors().unwrap().iter().find(|a| a.1 == author(9).to_bytes_le()).unwrap().0;
+    let mine = f.authors().unwrap().iter().find(|a| a.1 == *author(9).as_bytes()).unwrap().0;
     assert_eq!(mine, 2);
     let tablet_ids: Vec<Id> = items(&File::parse(&tablet).unwrap()).iter().map(|p| p.seq.id).collect();
     assert!(items(&f).iter().filter(|p| p.seq.id.0 == 2).all(|p| !tablet_ids.contains(&p.seq.id)));
@@ -124,4 +124,21 @@ fn the_ink_of_a_page_as_svg() {
     assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-410.0 0.0 820.0 1458.0\""), "{svg}");
     assert!(svg.contains("<path d=\"M-50.0 10.0 L50.0 10.0\""), "{svg}");
     assert!(svg.trim_end().ends_with("</svg>"));
+}
+
+#[test]
+fn authors_are_stored_in_the_order_the_content_writes_them() {
+    // A Paper Pro Move's page whose .content names its author f33d7d92-15ac-579f-bdf2-004a26398e22 stores that
+    // uuid's 16 bytes as they are written, not swapped (the AuthorIds block of a real page).
+    let real = hex::decode("010c1300000010f33d7d9215ac579fbdf2004a26398e220100").unwrap();
+    let who = Uuid::parse_str("f33d7d92-15ac-579f-bdf2-004a26398e22").unwrap();
+    let page = blank_page(820, 1458, who);
+    assert!(page.windows(real.len()).any(|w| w == real), "the author block is the tablet's");
+    assert_eq!(crate::lines::parse(&page).unwrap().authors, vec![(1, who.to_string())]);
+
+    // an author added by write_strokes reads back as itself too
+    let other = Uuid::parse_str("0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d").unwrap();
+    let written = write_strokes(&page, "Carried", &[], other).unwrap();
+    let authors = crate::lines::parse(&written).unwrap().authors;
+    assert!(authors.contains(&(2, other.to_string())), "{authors:?}");
 }
