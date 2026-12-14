@@ -2,7 +2,8 @@
 # server, and the command line against a local sync server).
 # Trigger: pull requests, pushes to main and by hand. A push to main saves the cargo caches that pull requests then
 # restore (a cache saved in a pull request is visible to that pull request alone). A pull request that changes only
-# documents skips the test jobs; a skipped job passes a required check. Runners: ubuntu-24.04 for "Code changed", then one test job per system.
+# documents runs each test job on ubuntu-24.04 with its steps skipped, so the required "Test (<os>)" checks still
+# report. Runners: ubuntu-24.04 for "Code changed", then one test job per system.
 # Does not: lint (lint.yml does), talk to a real cloud, or publish anything.
 name: CI
 
@@ -39,7 +40,7 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
     steps:
-      # A pull request that changes only documents skips the jobs below; a skipped job passes a required check.
+      # A pull request that changes only documents skips the steps of the jobs below.
       - name: List the changed files
         id: files
         env:
@@ -58,22 +59,28 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # A skipped matrix job reports under its unexpanded name, not the required ones, so a pull request of documents
+    # still runs each matrix job, on ubuntu-24.04 and with every step skipped.
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.changes.outputs.code == 'true' && matrix.os || 'ubuntu-24.04' }}
     timeout-minutes: 30
+    env:
+      CODE: ${{ needs.changes.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        if: env.CODE == 'true'
         with:
           persist-credentials: false
 
       - name: Rust stable
+        if: env.CODE == 'true'
         run: rustup toolchain install stable --profile minimal && rustup default stable
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        if: env.CODE == 'true'
         with:
           path: |
             ~/.cargo/registry
@@ -84,10 +91,13 @@ jobs:
           restore-keys: cargo-test-${{ matrix.os }}-
 
       - name: Build
+        if: env.CODE == 'true'
         run: cargo build --locked --all-targets
 
       - name: Tests
+        if: env.CODE == 'true'
         run: cargo test --locked
 
       - name: Library tests without the net feature
+        if: env.CODE == 'true'
         run: cargo test --locked -p rmapi --no-default-features
