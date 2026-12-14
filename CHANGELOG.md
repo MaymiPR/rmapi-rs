@@ -60,6 +60,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 - `geta`: without template files, lined, margin and grid pages are ruled as the tablet's own template files rule
   them: the rows, the first line and the margin line in the tablet's places on every paper size.
+- `geta`: typed text sits where the tablet's own PDF export puts it. A title or subheading on the first line is
+  no longer 66 units too low, text keeps the tablet's margin of 4, list levels are 48 apart, list marks and check
+  boxes have the tablet's size and place, and text is black.
 - `geta`: pencil and paintbrush strokes from software 3 no longer change width, or vanish, with the direction
   they were drawn in. Highlights lie under the text in their own colour, and a highlight of a colour id the
   palette does not know is yellow instead of grey. Pens on pages from software 3 are drawn as the

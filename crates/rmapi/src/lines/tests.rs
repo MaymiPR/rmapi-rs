@@ -184,8 +184,8 @@ fn version_6_strokes_highlights_and_text() {
     assert_eq!(page.version, 6);
     let words: Vec<&str> = page.text.iter().map(|r| r.text.as_str()).collect();
     assert_eq!(words, ["Title", "ab", "cd"], "items in CRDT order");
-    // x = 0 is the middle of the paper in the file, the left edge in the model
-    assert_eq!(page.text[0].x, 302.0);
+    // x = 0 is the middle of the paper in the file, the left edge in the model; text starts inside a margin of 4
+    assert_eq!(page.text[0].x, 306.0);
     assert_eq!(page.lines.len(), 2);
     // in the order of the layer: the group (2, 49) before the stroke (2, 60)
     let s = &page.lines[1];
