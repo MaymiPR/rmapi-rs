@@ -769,7 +769,8 @@ fn shape_ops(shapes: &[Shape], m: &Map) -> String {
 /// Typed text: every letter drawn as its outline, and the same text invisible on top, so a viewer can search and
 /// select it (in the standard font, where letters outside Western European ones are `?`).
 fn text_ops(runs: &[TextRun], m: &Map) -> String {
-    let mut s = String::from("q /RmInk gs 0.122 0.122 0.122 rg\n");
+    let (r, g, b) = crate::lines::v6::TEXT_INK;
+    let mut s = format!("q /RmInk gs {r:.3} {g:.3} {b:.3} rg\n");
     for t in runs {
         let mut x = t.x;
         for c in t.text.chars() {

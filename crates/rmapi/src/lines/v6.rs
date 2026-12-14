@@ -559,34 +559,45 @@ fn number_label(depth: usize, n: usize) -> String {
     }
 }
 
-/// How a kind of paragraph is set, in page units, measured from a page of a Paper Pro Move with software 3.29
-/// (rMObsidian): the face, the size, from the top of a line to its baseline, from the baseline to the next
-/// paragraph's line top, and the distance between the baselines of a paragraph that wraps.
+/// How a kind of paragraph is set, in page units: the face, the size, the baseline below the text's top when the
+/// paragraph comes first, from the top of a line to its baseline, from the baseline to the next paragraph's line
+/// top, and the distance between the baselines of a paragraph that wraps.
 struct Set {
     face: Face,
     size: f32,
+    first: f32,
     above: f32,
     below: f32,
     pitch: f32,
 }
 
-/// A line of body text is 69.5 high with its baseline 32.5 below its top, so the first baseline is 32.5 below the
-/// text's top. A paragraph that wraps has its lines 45.5 apart: 53 against 81 screen pixels for a new paragraph, on
-/// a Paper Pro Move screenshot of a wrapped line with highlights on the lines below it. Measured on two screenshots of a Paper Pro Move (software 3.29.1), where they match to a unit. The
-/// distances between the baselines of different kinds (body to title 169, title to subheading 1 111, subheading 1
-/// to subheading 2 86, subheading 2 to body 64.5) are rMObsidian's.
-const BODY: Set = Set { face: Face::Sans, size: 30.0, above: 32.5, below: 37.0, pitch: 45.5 };
-const TITLE: Set = Set { face: Face::Serif, size: 66.0, above: 132.0, below: 30.0, pitch: 86.0 };
-const SUB1: Set = Set { face: Face::Serif, size: 50.0, above: 81.0, below: 20.0, pitch: 66.0 };
-const SUB2: Set = Set { face: Face::SansSemiBold, size: 33.5, above: 66.0, below: 32.0, pitch: 48.0 };
+/// The tablet lays text out with Qt, inside a margin of 4 on every side of the text box; a first line's baseline
+/// lies the margin and the font's ascent (0.925 of its size) below the box's top. Its own PDF export (a Paper Pro
+/// Move, software 3.29.1) sets titles in reMarkable Serif at 64, first subheadings in it at 46, second subheadings in
+/// reMarkable Sans Medium at 36 and body text in reMarkable Sans at 32, and puts the baselines of a title, a first
+/// subheading, a second subheading and body text 115.36, 85.75 and 63.29 apart, and paragraphs of body text and of
+/// lists 69.55 apart. Our sizes are those at which the free faces are as wide. A first line of body text has its
+/// baseline 32.5 below the top and the lines of a paragraph that wraps are 45.5 apart (two screenshots of the same
+/// tablet); body text to a title is 169 (rMObsidian).
+const BODY: Set = Set { face: Face::Sans, size: 30.0, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
+const TITLE: Set =
+    Set { face: Face::Serif, size: 66.0, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
+const SUB1: Set =
+    Set { face: Face::Serif, size: 50.0, first: 4.0 + 0.925 * 46.0, above: 81.0, below: 19.75, pitch: 66.0 };
+const SUB2: Set =
+    Set { face: Face::SansSemiBold, size: 33.5, first: 4.0 + 0.925 * 36.0, above: 66.0, below: 30.79, pitch: 48.0 };
 /// An empty title is a line of body text 31 higher (measured on the same tablet); other empty paragraphs are
 /// lines of body text.
 const EMPTY_TITLE_EXTRA: f32 = 31.0;
+/// the margin Qt keeps inside the text box
+const MARGIN: f32 = 4.0;
 /// list text, from the left of the text box, and more per level
 const LIST_X: f32 = 52.0;
-const LEVEL_X: f32 = 47.0;
-/// the colour of typed text and its marks
-const TEXT_INK: Rgb = (0.122, 0.122, 0.122);
+const LEVEL_X: f32 = 48.0;
+/// from the right of a list number to its text
+const NUMBER_GAP: f32 = 16.8;
+/// the colour of typed text and its marks (black in the tablet's PDF export)
+pub(crate) const TEXT_INK: Rgb = (0.0, 0.0, 0.0);
 
 fn set_of(kind: Kind) -> &'static Set {
     match kind {
@@ -645,21 +656,23 @@ fn circle(cx: f64, cy: f64, r: f64) -> Vec<Seg> {
     ]
 }
 
-/// The mark in front of a list item whose text starts at `x`: a dot, a ring, then a dash for deeper levels; a check
-/// box (ticked: filled with a white tick; partly: with a dash) ending 17 before the text.
+/// The mark in front of a list item whose text starts at `x`, where the tablet's PDF export draws it: a dot, a ring
+/// (both 8 across, 10.6 above the baseline), then a dash for deeper levels; a check box 26.67 across with a frame of
+/// 2.5, ending 14.67 before the text (ticked: filled with a white tick; partly: with a dash).
 fn marker(kind: Kind, level: usize, x: f32, baseline: f32, out: &mut Vec<Shape>) {
     let (x, b) = (x as f64, baseline as f64);
     match kind {
         Kind::Bullet => {
-            let (cx, cy) = (x - 22.0, b - 7.5);
+            let (cx, cy) = (x - 22.2, b - 10.6);
             out.push(match level {
-                0 => shape(circle(cx, cy, 3.2), None, Some(TEXT_INK)),
-                1 => shape(circle(cx, cy, 3.6), Some((TEXT_INK, 1.6)), None),
-                _ => shape(vec![Seg::M(cx - 4.0, cy), Seg::L(cx + 4.0, cy)], Some((TEXT_INK, 1.8)), None),
+                0 => shape(circle(cx, cy, 4.0), None, Some(TEXT_INK)),
+                1 => shape(circle(cx, cy, 3.2), Some((TEXT_INK, 1.6)), None),
+                _ => shape(vec![Seg::M(x - 26.6, b - 9.2), Seg::L(x - 18.5, b - 9.2)], Some((TEXT_INK, 2.4)), None),
             });
         }
         Kind::Check(tick) => {
-            let (s, bx, by) = (23.0, x - 40.0, b - 23.0);
+            let (s, bx, by) = (26.67, x - 14.67 - 26.67, b - 24.93);
+            let k = s / 23.0;
             let rect = |inset: f64| {
                 vec![
                     Seg::M(bx + inset, by + inset),
@@ -672,12 +685,17 @@ fn marker(kind: Kind, level: usize, x: f32, baseline: f32, out: &mut Vec<Shape>)
             if tick == Tick::Done {
                 out.push(shape(rect(0.0), None, Some(TEXT_INK)));
                 out.push(shape(
-                    vec![Seg::M(bx + 5.0, by + 12.0), Seg::L(bx + 9.5, by + 16.5), Seg::L(bx + 18.0, by + 7.0)],
-                    Some(((1.0, 1.0, 1.0), 2.6)),
+                    // drawn for a box of 23, scaled to this one
+                    vec![
+                        Seg::M(bx + 5.0 * k, by + 12.0 * k),
+                        Seg::L(bx + 9.5 * k, by + 16.5 * k),
+                        Seg::L(bx + 18.0 * k, by + 7.0 * k),
+                    ],
+                    Some(((1.0, 1.0, 1.0), 2.6 * k)),
                     None,
                 ));
             } else {
-                out.push(shape(rect(0.9), Some((TEXT_INK, 1.8)), None));
+                out.push(shape(rect(1.25), Some((TEXT_INK, 2.5)), None));
                 if tick == Tick::Part {
                     out.push(shape(
                         vec![Seg::M(bx + 6.0, by + s / 2.0), Seg::L(bx + s - 6.0, by + s / 2.0)],
@@ -722,7 +740,7 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
         // an empty paragraph is as high as a line of body text, whatever its style (the tablet's own layout)
         let set = if chars.is_empty() { &BODY } else { set_of(kind) };
         let b = match baseline {
-            None => t.y + set.above,
+            None => t.y + set.first,
             Some(b) => b + below + set.above,
         };
         let cells: Vec<Cell> = chars
@@ -750,8 +768,9 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
             }
             None
         };
-        let left = t.x + if listed { LIST_X + level as f32 * LEVEL_X } else { 0.0 };
-        let lines = if cells.is_empty() { vec![&cells[..]] } else { wrap(&cells, t.x + t.width - left, set.size) };
+        let left = t.x + if listed { LIST_X + level as f32 * LEVEL_X } else { MARGIN };
+        let room = t.x + t.width - MARGIN - left;
+        let lines = if cells.is_empty() { vec![&cells[..]] } else { wrap(&cells, room, set.size) };
         // the newline that starts this paragraph ends the line before it: ink anchored to it stays on that line
         if let Some(prev) = baseline {
             anchors.insert(*start, prev);
@@ -766,7 +785,7 @@ fn layout(t: &RootText) -> (Vec<TextRun>, Vec<Shape>, HashMap<Id, f32>) {
                 if let Some(label) = &label {
                     let w = fonts::width(Face::Sans, label, set.size);
                     runs.push(TextRun {
-                        x: left - 17.0 - w,
+                        x: left - NUMBER_GAP - w,
                         y: line_base,
                         size: set.size,
                         face: Face::Sans,
@@ -1329,9 +1348,46 @@ mod tests {
         styles.insert(END, Style { stamp: (1, 1), code: 2, kind: None, word: None });
         let t = RootText { chars, styles, x: -370.0, y: 234.0, width: 740.0 };
         let (runs, _, anchors) = layout(&t);
-        assert_eq!(runs.iter().map(|r| (r.text.as_str(), r.y)).collect::<Vec<_>>(), [("ab", 234.0 + 32.5 + 100.5)]);
+        assert_eq!(runs.iter().map(|r| (r.text.as_str(), r.y)).collect::<Vec<_>>(), [("ab", 234.0 + 32.5 + 100.55)]);
         assert_eq!(anchors[&(1, 10)], 234.0 + 32.5, "the newline ends the empty title's line");
-        assert_eq!(anchors[&(1, 11)], 367.0);
+        assert_eq!(anchors[&(1, 11)], 367.05);
+    }
+
+    /// Every paragraph style once, as the tablet's own PDF export lays it out (a Paper Pro Move, software 3.29.1, a
+    /// text box at y 234, 740 wide): baselines below the box's top and where each line starts.
+    #[test]
+    fn styles_sit_where_the_tablets_pdf_export_puts_them() {
+        let md = "# Title\n## Subheading 1\n### Subheading 2\nBody text\n- Dot\n\t- Dot2\n\t\t- Dot3\n1. Number\n\t1. Number2\n\t\t1. Number3\n- [ ] Check\n\t- [ ] Check2\n\t\t- [ ] Check3";
+        let p = crate::lines::parse(&crate::lines::page_with_markdown(md, uuid::Uuid::nil()).unwrap()).unwrap();
+        let top = 234.0;
+        let left = p.text.iter().find(|r| r.text == "Title").unwrap().x - 4.0;
+        let measured = [
+            ("Title", 63.19, 4.0),
+            ("Subheading 1", 178.55, 4.0),
+            ("Subheading 2", 264.30, 4.0),
+            ("Body text", 327.59, 4.0),
+            ("Dot", 397.14, 52.0),
+            ("Dot2", 466.69, 100.0),
+            ("Dot3", 536.23, 148.0),
+            ("Number", 605.78, 52.0),
+            ("Number2", 675.33, 100.0),
+            ("Number3", 744.88, 148.0),
+            ("Check", 814.42, 52.0),
+            ("Check2", 883.97, 100.0),
+            ("Check3", 953.52, 148.0),
+        ];
+        for (word, baseline, x) in measured {
+            let r = p.text.iter().find(|r| r.text == word).unwrap_or_else(|| panic!("no {word}"));
+            assert!((r.y - top - baseline).abs() < 0.05, "{word}: {} against {baseline}", r.y - top);
+            assert!((r.x - left - x).abs() < 0.01, "{word}: x {} against {x}", r.x - left);
+        }
+        // the first check box: 26.67 across, from 41.34 to 14.67 left of the text, 24.93 above the baseline to 1.74
+        // below it
+        let check = p.text.iter().find(|r| r.text == "Check").unwrap();
+        let boxes: Vec<_> = p.shapes.iter().filter(|s| s.segs.len() == 5).collect();
+        let Seg::M(bx, by) = boxes[0].segs[0] else { panic!() };
+        let (bx, by) = (bx - 1.25, by - 1.25);
+        assert!((check.x as f64 - bx - 41.34).abs() < 0.01 && (check.y as f64 - by - 24.93).abs() < 0.01, "{bx} {by}");
     }
 
     /// A page written on a Paper Pro Move (software 3.29) with every list kind at three depths.
@@ -1343,9 +1399,10 @@ mod tests {
             |word: &str| p.text.iter().find(|r| r.text == word).unwrap_or_else(|| panic!("no {word} in {}", words(&p)));
         // bullets: each depth starts further right
         assert!(line("Fcd").x < line("Gbfg").x && line("Gbfg").x < line("Gvb").x);
-        // where the tablet's screen shows them (a screenshot of the same page, in page units): an empty title on top
-        // is as high as a body line, and lines are 69.5 apart
-        assert_eq!((line("Fcd").y, line("V").y), (784.0, 1131.5));
+        // where the tablet's screen shows them (a screenshot of the same page, in page units, to a unit): an empty
+        // title on top is as high as a body line, and lines are 69.55 apart
+        let (fcd, v) = (line("Fcd").y, line("V").y);
+        assert!((fcd - 784.0).abs() < 1.0 && (v - 1131.5).abs() < 1.0, "{fcd} {v}");
         // the three bullet marks: a dot, a ring, a dash, each on the line of its text, left of it
         let mark_at = |word: &str, segs: usize, filled: bool| {
             p.shapes.iter().any(|s| {
@@ -1355,7 +1412,7 @@ mod tests {
                 };
                 s.segs.len() == segs
                     && s.fill.is_some() == filled
-                    && (y - (line(word).y as f64 - 7.5)).abs() < 5.0
+                    && (y - (line(word).y as f64 - 10.6)).abs() < 5.0
                     && x < line(word).x as f64
             })
         };
