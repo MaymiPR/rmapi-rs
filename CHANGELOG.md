@@ -60,7 +60,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 - `geta`: pencil and paintbrush strokes from software 3 no longer change width, or vanish, with the direction
   they were drawn in. Highlights lie under the text in their own colour, and a highlight of a colour id the
-  palette does not know is yellow instead of grey.
+  palette does not know is yellow instead of grey. Highlights show their colour at full strength, and the
+  mechanical pencil is lighter, as a Paper Pro Move draws them.
 - Every blob request names a file with an extension, as the reMarkable cloud requires.
 - 429 and 5xx answers are retried with backoff and `Retry-After`; an expired user token is renewed during a run.
 - The pairing prompt shows the configured host.

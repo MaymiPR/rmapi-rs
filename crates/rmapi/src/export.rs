@@ -403,7 +403,8 @@ fn paint(t: Tool, line: &Line, p: &Point, tilted: bool, base: Rgb) -> Paint {
             };
             Paint { width: width.min(scale * 10.0), color: base, grain: Some(grain) }
         }
-        Tool::MechanicalPencil => Paint { width: w.max(1.2), color: base, grain: Some(2) },
+        // a mechanical pencil leaves about a third of the graphite a ballpoint leaves ink (a Paper Pro Move's screen)
+        Tool::MechanicalPencil => Paint { width: w.max(1.2), color: base, grain: Some(1) },
         _ => solid(w, base),
     }
 }
@@ -776,7 +777,9 @@ fn ext_gstates() -> Dictionary {
         "RmInk" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0 },
         // highlights and shading multiply with the page, so they lie under its text instead of greying it, the way
         // ink on the tablet's screen does
-        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 0.6, "ca" => 0.6, "BM" => "Multiply" },
+        // a highlight shows its colour at full strength on white (a Paper Pro Move, software 3.29.1); Multiply keeps
+        // the text under it readable
+        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0, "BM" => "Multiply" },
         "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25, "BM" => "Multiply" },
     };
     // opacities in sixteenths, for shaders that store their own
@@ -1204,7 +1207,7 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
             let opacity = match (t, line.rgb.and(line.alpha)) {
                 (Tool::Shader, Some(a)) => a as f64 / 255.0,
                 (Tool::Shader, None) => 0.25,
-                _ => 0.6,
+                _ => 1.0,
             };
             let cap = if t == Tool::Shader { "round" } else { "butt" };
             s.push_str(&format!(
