@@ -95,4 +95,5 @@ The binary, in `crates/rmapi-cli/src/`: `main.rs` reads the flags, `cli/` holds 
 
 ## Deviations from the standard
 
-None.
+- CI and Lint also run on a push to `main`, because only caches saved on the default branch reach pull requests,
+  and without them every pull request builds cold.
