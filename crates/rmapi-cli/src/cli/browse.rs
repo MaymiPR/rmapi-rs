@@ -79,6 +79,15 @@ pub struct GetaArgs {
 }
 
 #[derive(Parser)]
+#[command(name = "text", about = "print the typed text of a document as Markdown", disable_version_flag = true)]
+pub struct TextArgs {
+    /// write the Markdown to this file instead of printing it
+    #[arg(short, long)]
+    output: Option<PathBuf>,
+    source: String,
+}
+
+#[derive(Parser)]
 #[command(name = "mget", about = "recursively copy remote directory to local", disable_version_flag = true)]
 pub struct MgetArgs {
     /// incremental: skip files that did not change since the last download
@@ -181,6 +190,42 @@ impl Shell {
         let mut v = self.entry_json(node.id())?;
         v["file"] = dest.display().to_string().into();
         v["files"] = files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>().into();
+        self.result(v)
+    }
+
+    pub(super) fn text(&mut self, a: TextArgs) -> Result<()> {
+        let t = &self.session.files;
+        let n = t.resolve(&a.source, self.cwd).ok().filter(|&n| !t.node(n).is_folder());
+        let node = t.node(n.ok_or_else(|| not_found("file doesn't exist"))?);
+        let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
+        let files = fetch_files(self.session.transport.as_ref(), doc)
+            .with_context(|| format!("Failed to download file {}", a.source))?;
+        let archive = Archive::from_files(&files);
+        // every page with typed text, in the order of the document
+        let mut pages = Vec::new();
+        for (id, _) in &archive.pages {
+            let Some(data) = archive.rm.get(id) else { continue };
+            match rmapi::lines::markdown(data) {
+                Ok(Some(md)) if !md.is_empty() => pages.push((id.clone(), md)),
+                Ok(_) => {}
+                Err(e) => eprintln!("page {id}: {e}"),
+            }
+        }
+        let markdown = pages.iter().map(|(_, md)| md.as_str()).collect::<Vec<_>>().join("\n\n");
+        match &a.output {
+            Some(path) => {
+                write_atomic(path, format!("{markdown}\n").as_bytes())?;
+                self.say(format!("Text written to: {}\n", path.display()));
+            }
+            None if !self.json && !markdown.is_empty() => println!("{markdown}"),
+            None => {}
+        }
+        let mut v = self.entry_json(node.id())?;
+        v["markdown"] = markdown.into();
+        v["pages"] = pages.iter().map(|(id, md)| serde_json::json!({"id": id, "markdown": md})).collect();
+        if let Some(path) = &a.output {
+            v["file"] = path.display().to_string().into();
+        }
         self.result(v)
     }
 

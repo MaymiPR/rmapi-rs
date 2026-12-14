@@ -861,6 +861,110 @@ impl Tree {
     }
 }
 
+// ---------------------------------------------------------------- typed text as Markdown
+
+/// The typed text of a v6 page, if it has any.
+fn page_text(data: &[u8]) -> Result<Option<RootText>> {
+    if data.len() < HEADER_LEN {
+        return Err(bad("too short".into()));
+    }
+    let mut r = Reader { d: data, p: HEADER_LEN };
+    let mut text = None;
+    while r.remaining() >= 8 {
+        let len = r.u32()? as usize;
+        let (_unknown, _min_version, _version, block_type) = (r.u8()?, r.u8()?, r.u8()?, r.u8()?);
+        let Ok(d) = r.take(len) else { break };
+        if block_type == BLOCK_ROOT_TEXT {
+            match root_text(Reader { d, p: 0 }) {
+                Ok(t) => text = Some(t),
+                Err(e) => log::debug!("the typed text of a page is not readable: {e}"),
+            }
+        }
+    }
+    Ok(text)
+}
+
+/// A run of text with its bold and italic.
+type Span = (String, bool, bool);
+
+/// A run of text in Markdown: `**bold**`, `*italic*`, `***both***`, with the marks inside its outer spaces.
+fn span_md(text: &str, bold: bool, italic: bool) -> String {
+    let core = text.trim();
+    if core.is_empty() {
+        return text.to_string();
+    }
+    let lead = &text[..text.len() - text.trim_start().len()];
+    let trail = &text[text.trim_end().len()..];
+    let mark = match (bold, italic) {
+        (true, true) => "***",
+        (true, false) => "**",
+        (false, true) => "*",
+        _ => "",
+    };
+    format!("{lead}{mark}{core}{mark}{trail}")
+}
+
+/// The typed text of a v6 page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###`
+/// for the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbers as the tablet shows them,
+/// a tab per list level, and bold and italic. None when the page has no typed text.
+pub(super) fn markdown(data: &[u8]) -> Result<Option<String>> {
+    let Some(t) = page_text(data)? else { return Ok(None) };
+    let seq: Vec<(Id, Id, Id)> = t.chars.iter().map(|c| (c.0, c.1, c.2)).collect();
+    // paragraphs: the id of the newline before each, and its runs of text with their bold and italic
+    let mut paragraphs: Vec<(Id, Vec<Span>)> = vec![(END, Vec::new())];
+    let (mut bold, mut italic) = (false, false);
+    for i in sequence(&seq) {
+        let (id, _, _, g) = t.chars[i];
+        match g {
+            Glyph::Format(1) => bold = true,
+            Glyph::Format(2) => bold = false,
+            Glyph::Format(3) => italic = true,
+            Glyph::Format(4) => italic = false,
+            Glyph::Char('\n') => paragraphs.push((id, Vec::new())),
+            Glyph::Char(c) => {
+                let spans = &mut paragraphs.last_mut().expect("there is always a paragraph").1;
+                match spans.last_mut() {
+                    Some(last) if last.1 == bold && last.2 == italic => last.0.push(c),
+                    _ => spans.push((c.to_string(), bold, italic)),
+                }
+            }
+            Glyph::Format(_) | Glyph::Deleted => {}
+        }
+    }
+    let mut lines = Vec::new();
+    let mut counters: std::collections::BTreeMap<usize, u32> = std::collections::BTreeMap::new();
+    for (start, spans) in &paragraphs {
+        let body: String = spans.iter().map(|(text, b, i)| span_md(text, *b, *i)).collect();
+        let (kind, level) = kind_of(t.styles.get(start));
+        let mut prefix = match kind {
+            Kind::Body => String::new(),
+            Kind::Title => "# ".into(),
+            Kind::Subheading1 => "## ".into(),
+            Kind::Subheading2 => "### ".into(),
+            Kind::Bullet => "- ".into(),
+            Kind::Number => "1. ".into(),
+            Kind::Check(Tick::Done) => "- [x] ".into(),
+            Kind::Check(_) => "- [ ] ".into(),
+        };
+        // the tablet stores "a numbered item", not its number: counted here as it shows them
+        if body.trim().is_empty() {
+            counters.clear();
+        } else if kind == Kind::Number {
+            *counters.entry(level).or_insert(0) += 1;
+            counters.retain(|k, _| *k <= level);
+            prefix = format!("{}. ", counters[&level]);
+        } else {
+            counters.retain(|k, _| *k < level);
+        }
+        if body.trim().is_empty() {
+            lines.push(String::new());
+        } else {
+            lines.push(format!("{}{prefix}{body}", "\t".repeat(level)));
+        }
+    }
+    Ok(Some(lines.join("\n").trim_matches('\n').to_string()))
+}
+
 /// Everything drawn on a v6 page: layers from bottom to top, hidden layers left out, strokes moved to
 /// the text line they belong to.
 pub(super) fn parse(data: &[u8]) -> Result<Page> {
@@ -1056,6 +1160,34 @@ mod tests {
         bad.extend([0xff, 0xff, 0xff, 0x7f, 0, 1, 1, 5]);
         // a block longer than the file: what came before it, here nothing
         assert!(parse(&bad).is_ok_and(|p| p.is_empty()));
+    }
+
+    #[test]
+    fn markdown_as_rmobsidian_reads_it() {
+        let want = [
+            ("Bold_Heading_Bullet_Normal", "### A\n# new line\n- B is a letter of the alphabet\nC"),
+            ("Normal_AB", "AB"),
+            ("abcd.text", "abc"),
+            (
+                "keyboard-checkboxes-and-bullets",
+                "# This is a text test file\n- [ ] checkbox\n- bullet\nsmall\n### medium\n# large\n- [x] crossed check",
+            ),
+            (
+                "move_lists",
+                "Lists, 3 levels\n- Fcd\n\t- Gbfg\n\t\t- Gvb\n1. Fg\n\t1. Fff\n\t\t1. V\n- [ ] Gdg\n\t- [ ] Bgfd\n\t\t- [ ] Cgfb",
+            ),
+            ("text_and_strokes", "abed"),
+            ("text_multiple_lines", "# text 1\ntext 2\ntext 3\n        text 4\ntext 5\n\n\ntext 8\n\n\n\n\ntext 13"),
+            ("writing_tools_with_text", "# text"),
+        ];
+        for (name, md) in want {
+            let raw = std::fs::read(format!("{}/tests/fixtures/rm6/{name}.rm", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert_eq!(markdown(&raw).unwrap().as_deref(), Some(md), "{name}");
+        }
+        let ink = std::fs::read(format!("{}/tests/fixtures/rm6/writing_tools.rm", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        assert_eq!(markdown(&ink).unwrap(), None, "a page without typed text");
+        assert_eq!(span_md(" bold ", true, false), " **bold** ");
+        assert_eq!(span_md("both", true, true), "***both***");
     }
 
     #[test]

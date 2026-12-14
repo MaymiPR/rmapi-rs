@@ -139,6 +139,19 @@ pub fn parse(data: &[u8]) -> Result<Page> {
     }
 }
 
+/// The typed text of a page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###` for
+/// the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbered items as the tablet numbers
+/// them, a tab per list level, and `**bold**` and `*italic*`. None when the page has no typed text (pages before
+/// version 6 have none).
+pub fn markdown(data: &[u8]) -> Result<Option<String>> {
+    match version(data) {
+        Some(6) => v6::markdown(data),
+        Some(3 | 5) => Ok(None),
+        Some(v) => Err(Error::Format(format!("the .rm format version {v} is not known"))),
+        None => Err(Error::Format("not a .rm lines file".into())),
+    }
+}
+
 struct Cursor<'a> {
     d: &'a [u8],
     p: usize,

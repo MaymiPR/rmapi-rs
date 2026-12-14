@@ -15,6 +15,7 @@ Every command of the Go rmapi v0.0.35 is here, with the same names, flags and co
 | `cd`, `pwd`, `find`, `get`, `mget` | browse and download |
 | `mkdir`, `put`, `mput`, `mv`, `rm`, `nuke` | change the library |
 | `geta` | a PDF with the annotations |
+| `text` | the typed text of a document as Markdown |
 | interactive shell | `rmapi` without a command, with Tab completion |
 
 ## Install
@@ -48,12 +49,13 @@ config file and renews the user token by itself from then on. `rmapi reset` remo
 ```sh
 rmapi ls /                    # [d] folders, [f] files
 rmapi ls -l -t /Books         # long format, sorted by time
-rmapi -json ls /Books         # JSON, for scripts; also the result of put, mkdir, mv, rm, get, geta, patch
+rmapi -json ls /Books         # JSON, for scripts; also the result of put, mkdir, mv, rm, get, geta, text, patch
 rmapi stat "/Books/A book"    # the entry's metadata as JSON
 rmapi find --tag work /       # everything tagged "work"; also --starred and a regular expression
 rmapi get "/Books/A book"     # A book.rmdoc in the current folder; --extract writes its files to a folder
 rmapi mget -i -o backup /     # the whole library as .rmdoc files, only what changed
 rmapi geta -p "/Books/A book" # A book-annotations.pdf: the PDF with strokes, highlights and typed text
+rmapi text /Notes/Meeting     # the typed text as Markdown: headings, lists, check boxes, bold, italic; -o a file
 rmapi mkdir /Books/Papers     # a new folder
 rmapi put paper.pdf /Books    # upload a PDF, EPUB, .rm page or .rmdoc; --tag, --currentpage, --coverpage, --contrast
 rmapi put --force paper.pdf   # replace it (the old one goes to the trash); --content-only swaps just the PDF
@@ -78,7 +80,8 @@ document's id, stay as they were; it is one commit.
 ### Scripts
 
 With `-json`, `put`, `mkdir`, `patch`, `get` and `geta` print the entry as `ls` lists it, with its `path`; `get` and
-`geta` add the `file` they wrote (`get` also every path in `files`). `mv` prints the moved entries, and `rm` the removed
+`geta` add the `file` they wrote (`get` also every path in `files`). `text` adds its `markdown`, the `pages` it came
+from (each with its `id` and `markdown`), and the `file` with `-o`. `mv` prints the moved entries, and `rm` the removed
 ones, each with `purged`. Nothing else goes to stdout. `get --extract` writes a folder with the document's files as
 the cloud stores them (`<id>.metadata`, `<id>.content`, `<id>/<page id>.rm`), the layout of an unzipped `.rmdoc`.
 
