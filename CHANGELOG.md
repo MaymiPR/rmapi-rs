@@ -33,6 +33,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   pages at the size of the tablet they were written on, and their templates; `--templates <folder>` uses the
   tablet's own `.template` files. The library's `lines` and `export` are the reader and the export rmfakecloud-rs
   uses (`annotate` is now `export`).
+- `text`: the typed text of a document as Markdown (headings, bullets, numbered lists, check boxes, bold and
+  italic), the way rMObsidian writes page notes; `-o` writes it to a file. The library has it as `lines::markdown`.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 

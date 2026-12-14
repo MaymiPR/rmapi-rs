@@ -14,6 +14,8 @@ use crate::templates::Shape;
 
 mod v6;
 
+pub use v6::{Id, sequence};
+
 const HEADER_LEN: usize = 43;
 const PREFIX: &[u8] = b"reMarkable .lines file, version=";
 
@@ -134,6 +136,19 @@ pub fn parse(data: &[u8]) -> Result<Page> {
     match version(data) {
         Some(6) => v6::parse(data),
         Some(v @ (3 | 5)) => parse_v3(data, v),
+        Some(v) => Err(Error::Format(format!("the .rm format version {v} is not known"))),
+        None => Err(Error::Format("not a .rm lines file".into())),
+    }
+}
+
+/// The typed text of a page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###` for
+/// the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbered items as the tablet numbers
+/// them, a tab per list level, and `**bold**` and `*italic*`. None when the page has no typed text (pages before
+/// version 6 have none).
+pub fn markdown(data: &[u8]) -> Result<Option<String>> {
+    match version(data) {
+        Some(6) => v6::markdown(data),
+        Some(3 | 5) => Ok(None),
         Some(v) => Err(Error::Format(format!("the .rm format version {v} is not known"))),
         None => Err(Error::Format("not a .rm lines file".into())),
     }
