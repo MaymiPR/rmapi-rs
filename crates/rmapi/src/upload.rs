@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::document::{DOCUMENT_TYPE, JsonObject};
+use crate::document::{COLLECTION_TYPE, DOCUMENT_TYPE, JsonObject};
 use crate::error::{Error, Result};
 use crate::sync::write::now_ms;
 
@@ -231,6 +231,75 @@ pub fn read_rmdoc(data: &[u8]) -> Result<(String, Files)> {
     if files.iter().any(|(n, _)| !n.starts_with(&id)) {
         return Err(Error::Invalid(format!("the archive holds files of more than one document ({id})")));
     }
+    Ok((id, files))
+}
+
+/// A new random document or folder id, as the tablet makes them.
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// The files of a new, empty folder `name` with id `id` inside folder `parent` (`""` is the top).
+pub fn folder_files(id: &str, parent: &str, name: &str) -> Files {
+    let meta = new_metadata(name, COLLECTION_TYPE, parent, 0);
+    vec![(format!("{id}.metadata"), meta.to_bytes()), (format!("{id}.content"), b"{}".to_vec())]
+}
+
+/// The files of a new document with id `id` named `name` in folder `parent`, around `data` of kind `kind`: the
+/// payload (`<id>.pdf`, `<id>.epub` or one page `<id>/<page>.rm`), a `.metadata` and a formatVersion 2 `.content`
+/// (formatVersion 1 with [`ContentOptions::legacy`]). A PDF gets one page id per page. For an `.rmdoc` use
+/// [`rmdoc_files`].
+pub fn document_files(
+    id: &str,
+    parent: &str,
+    name: &str,
+    kind: Kind,
+    data: Vec<u8>,
+    o: &ContentOptions,
+) -> Result<Files> {
+    let (file_type, payload_name, pages): (&str, String, Vec<String>) = match kind {
+        Kind::Pdf => {
+            let n = pdf_page_count(&data).unwrap_or_else(|| {
+                log::warn!("cannot read the page count of {name}; the tablet counts the pages");
+                0
+            });
+            ("pdf", format!("{id}.pdf"), (0..n).map(|_| new_id()).collect())
+        }
+        Kind::Epub => ("epub", format!("{id}.epub"), Vec::new()),
+        Kind::Rm => {
+            let page = new_id();
+            ("notebook", format!("{id}/{page}.rm"), vec![page])
+        }
+        Kind::Rmdoc => return Err(Error::Invalid("an .rmdoc brings its own files; use rmdoc_files".into())),
+    };
+    if let Some(p) = o.current_page
+        && p >= pages.len().max(1)
+    {
+        return Err(Error::Invalid(format!("page {} is past the last page ({})", p + 1, pages.len())));
+    }
+    let content = new_content(file_type, &pages, data.len(), o);
+    let meta = new_metadata(name, DOCUMENT_TYPE, parent, o.current_page.unwrap_or(0));
+    Ok(vec![
+        (payload_name, data),
+        (format!("{id}.metadata"), meta.to_bytes()),
+        (format!("{id}.content"), content.to_bytes()),
+    ])
+}
+
+/// The files of an `.rmdoc` archive placed in folder `parent` as `name`, with the id it holds. Every field of its
+/// `.metadata` stays except `parent`, `visibleName` and `lastModified`; an archive without one gets a new one.
+pub fn rmdoc_files(parent: &str, name: &str, data: &[u8]) -> Result<(String, Files)> {
+    let (id, mut files) = read_rmdoc(data)?;
+    let meta_name = format!("{id}.metadata");
+    let mut meta = match files.iter().find(|(n, _)| *n == meta_name) {
+        Some((_, m)) => JsonObject::parse(m)?,
+        None => new_metadata(name, DOCUMENT_TYPE, parent, 0),
+    };
+    meta.set("parent", parent);
+    meta.set("visibleName", name);
+    meta.set("lastModified", now_ms().to_string());
+    files.retain(|(n, _)| *n != meta_name);
+    files.push((meta_name, meta.to_bytes()));
     Ok((id, files))
 }
 

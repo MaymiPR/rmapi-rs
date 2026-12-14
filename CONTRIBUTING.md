@@ -80,8 +80,9 @@ library has no HTTP client, and a program brings its own store by implementing `
 | `filetree` | folders, paths and patterns |
 | `session`* | signing in and opening the library |
 | `ops`* | the changes a command makes, each one commit |
-| `sync::write` | changing documents, committing a new root |
-| `upload` | the files of a new document, `.rmdoc` archives |
+| `sync::write` | changing documents, patching one, committing a new root |
+| `sync::diff` | what changed between two copies of the library |
+| `upload` | the files of a new document or folder, `.rmdoc` archives |
 | `download` | `.rmdoc` archives and safe local file names |
 | `lines` | `.rm` pages of versions 3, 5 and 6 |
 | `annotate` | the PDF `geta` writes |

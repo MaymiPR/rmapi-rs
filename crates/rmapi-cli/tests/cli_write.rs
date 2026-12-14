@@ -348,3 +348,41 @@ fn nuke_asks_first() {
     assert!(String::from_utf8_lossy(&out.stdout).ends_with("Nuking\n"));
     assert!(library_of(&c).is_empty());
 }
+
+#[test]
+fn patch_changes_files_inside_a_document() {
+    let c = library();
+    let dir = tempfile::tempdir().unwrap();
+    let content = dir.path().join("c.json");
+    std::fs::write(&content, br#"{"fileType":"pdf","formatVersion":2,"cPages":{"pages":[]}}"#).unwrap();
+    let page = dir.path().join("p.rm");
+    std::fs::write(&page, b"reMarkable .lines file, version=6          ").unwrap();
+    let writes = root_writes(&c);
+
+    let out = ok(c.rmapi(&[
+        "-ni",
+        "patch",
+        "/Books/Novel",
+        &format!(".content={}", content.display()),
+        &format!("page-1.rm={}", page.display()),
+        &format!("d1/page-2.rm={}", page.display()),
+    ]));
+    assert!(out.ends_with("OK\n"), "{out}");
+    assert_eq!(root_writes(&c), writes + 1, "one commit");
+    let l = library_of(&c);
+    let n = one(&l, "Novel");
+    assert_eq!(n.id, "d1", "the id stays");
+    assert_eq!(n.metadata["futureField"], 7, "the metadata is not rewritten");
+    assert!(n.content["cPages"].is_object());
+    assert!(n.file("d1/page-1.rm").is_some() && n.file("d1/page-2.rm").is_some() && n.file(".pdf").is_some());
+
+    ok(c.rmapi(&["-ni", "patch", "--id", "d1", "--remove", "page-2.rm"]));
+    let l = library_of(&c);
+    assert!(one(&l, "Novel").file("d1/page-2.rm").is_none());
+
+    fails(c.rmapi(&["-ni", "patch", "/Books/Novel"]), "nothing to change");
+    fails(c.rmapi(&["-ni", "patch", "/Books", &format!(".content={}", content.display())]), "directory");
+    fails(c.rmapi(&["-ni", "patch", "/Books/Novel", "--remove", ".metadata"]), "cannot be removed");
+    fails(c.rmapi(&["-ni", "patch", "/Books/Novel", "d1/../x.rm=nope"]), "cannot read");
+    fails(c.rmapi(&["-ni", "patch", "/Books/Novel", &format!("d1/../x.rm={}", page.display())]), "not a file of");
+}

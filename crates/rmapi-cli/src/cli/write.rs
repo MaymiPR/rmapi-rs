@@ -61,6 +61,28 @@ pub struct MvArgs {
 }
 
 #[derive(Parser)]
+#[command(
+    name = "patch",
+    about = "replace, add or remove files inside a document, keeping its id",
+    long_about = "Replaces, adds or removes files inside a document in one commit, keeping its id and every \
+                  other file. A file is named as in the document (<id>.content, <id>/<page id>.rm), or short: \
+                  .content, .metadata, .pdf for <id>.<ext>, and <page id>.rm for <id>/<page id>.rm.",
+    disable_version_flag = true
+)]
+pub struct PatchArgs {
+    /// the argument is a document id, not a path
+    #[arg(long)]
+    id: bool,
+    /// remove this file from the document (repeat for more)
+    #[arg(long, value_name = "NAME")]
+    remove: Vec<String>,
+    document: String,
+    /// NAME=LOCAL_FILE: store the local file as the document's file NAME
+    #[arg(value_name = "NAME=LOCAL_FILE")]
+    files: Vec<String>,
+}
+
+#[derive(Parser)]
 #[command(name = "rm", about = "move entries to the trash", disable_version_flag = true)]
 pub struct RmArgs {
     /// remove folders that are not empty
@@ -76,6 +98,18 @@ pub struct RmArgs {
 #[derive(Parser)]
 #[command(name = "nuke", about = "deletes everything", disable_version_flag = true)]
 pub struct NukeArgs {}
+
+/// The full name of a document's file from the short forms `patch` accepts: `.ext` is `<id>.ext`, a name that does
+/// not start with the id is `<id>/<name>`.
+fn file_name(id: &str, name: &str) -> String {
+    if name.starts_with(id) && name[id.len()..].starts_with(['.', '/']) {
+        name.to_string()
+    } else if name.starts_with('.') {
+        format!("{id}{name}")
+    } else {
+        format!("{id}/{name}")
+    }
+}
 
 /// `path` split into its folder and its last name, with `/` in names kept escaped in the folder part.
 fn split_last(path: &str) -> Result<(String, String)> {
@@ -254,6 +288,33 @@ impl Shell {
                 Err(err) => println!(" failed: {err}"),
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn patch(&mut self, a: PatchArgs) -> Result<()> {
+        if a.files.is_empty() && a.remove.is_empty() {
+            bail!("nothing to change: give NAME=LOCAL_FILE or --remove NAME");
+        }
+        let t = &self.session.files;
+        let n = if a.id {
+            t.by_doc_id(&a.document).ok_or_else(|| anyhow!("document with given ID doesn't exist"))?
+        } else {
+            t.resolve(&a.document, self.cwd).map_err(|_| anyhow!("file doesn't exist"))?
+        };
+        if t.node(n).is_folder() {
+            bail!("cannot patch a directory");
+        }
+        let id = t.node(n).id().to_string();
+        let mut put = Vec::new();
+        for arg in &a.files {
+            let (name, local) = arg.split_once('=').ok_or_else(|| anyhow!("'{arg}' is not NAME=LOCAL_FILE"))?;
+            let data = std::fs::read(local).map_err(|e| anyhow!("cannot read {local}: {e}"))?;
+            put.push((file_name(&id, name), data));
+        }
+        let remove: Vec<String> = a.remove.iter().map(|n| file_name(&id, n)).collect();
+        println!("patching: [{}]...", t.node(n).name());
+        self.change(|s| s.patch(&id, &put, &remove))?;
+        println!("OK");
         Ok(())
     }
 
