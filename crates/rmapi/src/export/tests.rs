@@ -374,7 +374,8 @@ fn tools_have_their_character() {
     // pencils are painted with grain, lighter grain for a light touch
     let pencil = stroke(14);
     assert!(pencil.contains("/RmPcs CS") && pencil.contains("/RmG0 SCN") && pencil.contains("/RmG2 SCN"), "{pencil}");
-    assert!(stroke(13).contains("/RmG2 SCN"));
+    // a mechanical pencil is lighter: about a third of a ballpoint's ink, on a Paper Pro Move's screen
+    assert!(stroke(13).contains("/RmG1 SCN"));
     // see-through tools stay one path so they do not darken where pieces meet
     assert_eq!(stroke(18).matches("S\n").count(), 1);
     assert!(stroke(23).contains("/RmShade gs"));
@@ -513,6 +514,9 @@ fn highlights_lie_under_the_text_in_their_colour() {
         let d = g.get(key).unwrap().as_dict().unwrap();
         assert_eq!(d.get(b"BM").unwrap().as_name().unwrap(), b"Multiply");
     }
+    // on white a highlight shows its colour at full strength, as the tablet draws it
+    let d = g.get(b"RmHighlight").unwrap().as_dict().unwrap();
+    assert_eq!(d.get(b"ca").unwrap().as_float().unwrap(), 1.0);
 }
 
 #[test]
