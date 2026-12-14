@@ -3,7 +3,7 @@
 //!
 //! Strokes are in the page's own units, as the tablet stores them: x from the middle of the page, y down from its
 //! top. A [`Frame`] says where a page lies in those units, so strokes move between the forms of a document with
-//! [`Stroke::transformed`] and [`Frame::onto`]: a notebook page covers its paper, a PDF page lies at a fixed 226
+//! [`Stroke::transformed`] and [`Frame::onto`]: a notebook page covers its paper, a PDF page lies at a fixed 227
 //! units an inch (the rule [`crate::export`] draws with).
 //!
 //! [`write_strokes`] puts strokes in a layer of their own and keeps every other byte of the page. Writing to the
@@ -84,12 +84,13 @@ pub struct Frame {
     pub h: f64,
 }
 
-/// Page units per PDF point on a PDF page: 226 units an inch, on every tablet and page size.
-pub const UNITS_PER_POINT: f64 = 226.0 / 72.0;
+/// Page units per PDF point on a PDF page: 227 units an inch, on every tablet and page size (measured on a Paper
+/// Pro Move with software 3.29: an A4 page and a page as large as its screen).
+pub const UNITS_PER_POINT: f64 = 227.0 / 72.0;
 
 impl Frame {
     /// A PDF page of `w` x `h` points (its crop box, else its media box), as software 3 lays it out: centred on
-    /// x = 0, its top at y = 0, 226 units an inch.
+    /// x = 0, its top at y = 0, 227 units an inch.
     pub fn pdf_page(w: f64, h: f64) -> Frame {
         Frame { x: -w * UNITS_PER_POINT / 2.0, y: 0.0, w: w * UNITS_PER_POINT, h: h * UNITS_PER_POINT }
     }

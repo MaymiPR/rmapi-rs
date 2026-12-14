@@ -154,7 +154,7 @@ fn sized_pdf(w: f64, h: f64) -> Vec<u8> {
 }
 
 #[test]
-fn v6_ink_on_a_pdf_is_at_226_units_an_inch() {
+fn v6_ink_on_a_pdf_is_at_227_units_an_inch() {
     // measured on a Paper Pro Move's screen: a box drawn around a line of text on a page as large as the screen
     // (260 x 463 pt), and the scene coordinates the tablet stored for it, x from the middle of the page
     let content = br#"{"fileType":"pdf","formatVersion":2,"cPages":{"pages":[{"id":"p","idx":{"timestamp":"1:1","value":"ba"},"redir":{"timestamp":"1:2","value":0}}]}}"#;
@@ -166,15 +166,16 @@ fn v6_ink_on_a_pdf_is_at_226_units_an_inch() {
     ]));
     let (mb, ops) = pages_of(&render_pdf(&a).unwrap()).remove(0);
     assert_eq!(mb, [0.0, 0.0, 260.2205, 462.61417], "nothing beyond the page");
-    // on the screen: the box from 35 to 290 px across, 58 to 117 px down the page (954 px = 260.22 pt)
-    for corner in ["9.65 446.84 m", "79.23 446.84 l", "79.23 430.56 l", "9.65 430.56 l"] {
+    // on the screen: the box from 38 to 292 px across, 57 to 117 px down the page (954 px = 260.22 pt)
+    for corner in ["10.18 446.91 m", "79.46 446.91 l", "79.46 430.71 l", "10.18 430.71 l"] {
         assert!(ops.contains(corner), "{corner}: {ops}");
     }
-    // the scale does not depend on the page: the middle of the top of an A4 page is x 0, y 0
+    // the scale does not depend on the page: the middle of the top of an A4 page is x 0, y 0 (measured on an A4
+    // page too: circles carried at 226 units an inch sat 0.4% too close to the top and the middle)
     let a4 = Archive::from_files(&files(&[
         ("d.content", content.to_vec()),
         ("d.pdf", sized_pdf(595.28, 841.89)),
-        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &[(0.0, 0.0), (226.0, 226.0)]).bytes()),
+        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &[(0.0, 0.0), (227.0, 227.0)]).bytes()),
     ]));
     let (_, ops) = pages_of(&render_pdf(&a4).unwrap()).remove(0);
     assert!(ops.contains("297.64 841.89 m\n369.64 769.89 l"), "one inch right and down: {ops}");
