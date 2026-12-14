@@ -50,6 +50,12 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
+### Improved
+
+- A write that leaves the library as it was writes no new root, so the server keeps its generation and no tablet
+  is told to sync.
+- The release binaries are built with link-time optimization and without debug symbols.
+
 ### Fixed
 
 - `geta`: pencil and paintbrush strokes from software 3 no longer change width, or vanish, with the direction
