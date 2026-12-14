@@ -18,66 +18,66 @@ fn bad(what: String) -> Error {
     Error::Format(format!("rm v6: {what}"))
 }
 
-const HEADER_LEN: usize = 43;
-const BLOCK_TREE_NODE: u8 = 0x02;
-const BLOCK_GLYPH_ITEM: u8 = 0x03;
-const BLOCK_GROUP_ITEM: u8 = 0x04;
-const BLOCK_LINE_ITEM: u8 = 0x05;
-const BLOCK_ROOT_TEXT: u8 = 0x07;
-const BLOCK_AUTHOR_IDS: u8 = 0x09;
-const BLOCK_SCENE_INFO: u8 = 0x0D;
+pub(crate) const HEADER_LEN: usize = 43;
+pub(crate) const BLOCK_TREE_NODE: u8 = 0x02;
+pub(crate) const BLOCK_GLYPH_ITEM: u8 = 0x03;
+pub(crate) const BLOCK_GROUP_ITEM: u8 = 0x04;
+pub(crate) const BLOCK_LINE_ITEM: u8 = 0x05;
+pub(crate) const BLOCK_ROOT_TEXT: u8 = 0x07;
+pub(crate) const BLOCK_AUTHOR_IDS: u8 = 0x09;
+pub(crate) const BLOCK_SCENE_INFO: u8 = 0x0D;
 const ITEM_GLYPH: u8 = 0x01;
-const ITEM_GROUP: u8 = 0x02;
-const ITEM_LINE: u8 = 0x03;
+pub(crate) const ITEM_GROUP: u8 = 0x02;
+pub(crate) const ITEM_LINE: u8 = 0x03;
 /// The paper of the first two tablets, for pages that do not state their size. v6 puts x = 0 in the
 /// middle of the paper.
-const DEFAULT_PAPER: (f32, f32) = (1404.0, 1872.0);
+pub(crate) const DEFAULT_PAPER: (f32, f32) = (1404.0, 1872.0);
 
-const TAG_ID: u8 = 0xF;
-const TAG_LENGTH4: u8 = 0xC;
-const TAG_BYTE8: u8 = 0x8;
-const TAG_BYTE4: u8 = 0x4;
-const TAG_BYTE1: u8 = 0x1;
+pub(crate) const TAG_ID: u8 = 0xF;
+pub(crate) const TAG_LENGTH4: u8 = 0xC;
+pub(crate) const TAG_BYTE8: u8 = 0x8;
+pub(crate) const TAG_BYTE4: u8 = 0x4;
+pub(crate) const TAG_BYTE1: u8 = 0x1;
 
 /// An id in a page's scene or text: the author number and a counter.
 pub type Id = (u8, u64);
-const END: Id = (0, 0);
-const ROOT: Id = (0, 1);
+pub(crate) const END: Id = (0, 0);
+pub(crate) const ROOT: Id = (0, 1);
 /// Anchors of groups that hang on the top and the bottom of the text instead of a character.
 const ANCHOR_TOP: Id = (0, 281474976710654);
 const ANCHOR_BOTTOM: Id = (0, 281474976710655);
 
-struct Reader<'a> {
-    d: &'a [u8],
-    p: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) d: &'a [u8],
+    pub(crate) p: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let end = self.p.checked_add(n).filter(|e| *e <= self.d.len()).ok_or_else(|| bad("truncated".into()))?;
         let s = &self.d[self.p..end];
         self.p = end;
         Ok(s)
     }
-    fn u8(&mut self) -> Result<u8> {
+    pub(crate) fn u8(&mut self) -> Result<u8> {
         Ok(self.take(1)?[0])
     }
-    fn u16(&mut self) -> Result<u16> {
+    pub(crate) fn u16(&mut self) -> Result<u16> {
         let b = self.take(2)?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
-    fn u32(&mut self) -> Result<u32> {
+    pub(crate) fn u32(&mut self) -> Result<u32> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
-    fn f32(&mut self) -> Result<f32> {
+    pub(crate) fn f32(&mut self) -> Result<f32> {
         Ok(f32::from_bits(self.u32()?))
     }
-    fn f64(&mut self) -> Result<f64> {
+    pub(crate) fn f64(&mut self) -> Result<f64> {
         let b = self.take(8)?;
         Ok(f64::from_le_bytes(b.try_into().unwrap()))
     }
-    fn varuint(&mut self) -> Result<u64> {
+    pub(crate) fn varuint(&mut self) -> Result<u64> {
         let mut v = 0u64;
         for shift in (0..64).step_by(7) {
             let b = self.u8()?;
@@ -88,12 +88,12 @@ impl<'a> Reader<'a> {
         }
         Err(bad("bad varuint".into()))
     }
-    fn remaining(&self) -> usize {
+    pub(crate) fn remaining(&self) -> usize {
         self.d.len() - self.p
     }
     /// Consumes the tag when it is the expected one, skipping the values of lower indexes before it (values a
     /// newer firmware adds). Values come in the order of their index.
-    fn has_tag(&mut self, index: u64, typ: u8) -> bool {
+    pub(crate) fn has_tag(&mut self, index: u64, typ: u8) -> bool {
         let start = self.p;
         loop {
             match self.varuint() {
@@ -107,7 +107,7 @@ impl<'a> Reader<'a> {
         }
     }
     /// Skips a value of type `typ`.
-    fn skip(&mut self, typ: u8) -> Result<()> {
+    pub(crate) fn skip(&mut self, typ: u8) -> Result<()> {
         match typ {
             TAG_BYTE1 => self.take(1).map(drop),
             TAG_BYTE4 => self.take(4).map(drop),
@@ -120,40 +120,40 @@ impl<'a> Reader<'a> {
             _ => Err(bad(format!("unknown value type {typ:#x}"))),
         }
     }
-    fn tag(&mut self, index: u64, typ: u8) -> Result<()> {
+    pub(crate) fn tag(&mut self, index: u64, typ: u8) -> Result<()> {
         if self.has_tag(index, typ) { Ok(()) } else { Err(bad(format!("expected tag {index}/{typ:#x}"))) }
     }
-    fn raw_id(&mut self) -> Result<Id> {
+    pub(crate) fn raw_id(&mut self) -> Result<Id> {
         Ok((self.u8()?, self.varuint()?))
     }
-    fn id(&mut self, index: u64) -> Result<Id> {
+    pub(crate) fn id(&mut self, index: u64) -> Result<Id> {
         self.tag(index, TAG_ID)?;
         self.raw_id()
     }
-    fn int(&mut self, index: u64) -> Result<u32> {
+    pub(crate) fn int(&mut self, index: u64) -> Result<u32> {
         self.tag(index, TAG_BYTE4)?;
         self.u32()
     }
-    fn float(&mut self, index: u64) -> Result<f32> {
+    pub(crate) fn float(&mut self, index: u64) -> Result<f32> {
         self.tag(index, TAG_BYTE4)?;
         self.f32()
     }
-    fn double(&mut self, index: u64) -> Result<f64> {
+    pub(crate) fn double(&mut self, index: u64) -> Result<f64> {
         self.tag(index, TAG_BYTE8)?;
         self.f64()
     }
-    fn has_subblock(&mut self, index: u64) -> Result<Option<Reader<'a>>> {
+    pub(crate) fn has_subblock(&mut self, index: u64) -> Result<Option<Reader<'a>>> {
         if !self.has_tag(index, TAG_LENGTH4) {
             return Ok(None);
         }
         let len = self.u32()? as usize;
         Ok(Some(Reader { d: self.take(len)?, p: 0 }))
     }
-    fn subblock(&mut self, index: u64) -> Result<Reader<'a>> {
+    pub(crate) fn subblock(&mut self, index: u64) -> Result<Reader<'a>> {
         self.has_subblock(index)?.ok_or_else(|| bad(format!("expected subblock {index}")))
     }
     /// A length-prefixed string as stored inside a subblock.
-    fn string(&mut self) -> Result<String> {
+    pub(crate) fn string(&mut self) -> Result<String> {
         let len = self.varuint()? as usize;
         let _is_ascii = self.u8()?;
         Ok(String::from_utf8_lossy(self.take(len)?).into_owned())
@@ -161,11 +161,11 @@ impl<'a> Reader<'a> {
 }
 
 /// The position of an item in the sequence of its parent.
-struct Seq {
-    parent: Id,
-    id: Id,
-    left: Id,
-    right: Id,
+pub(crate) struct Seq {
+    pub(crate) parent: Id,
+    pub(crate) id: Id,
+    pub(crate) left: Id,
+    pub(crate) right: Id,
 }
 
 enum Item {
@@ -176,14 +176,16 @@ enum Item {
 }
 
 #[derive(Default)]
-struct Node {
+pub(crate) struct Node {
+    /// the name a layer shows on the tablet
+    pub(crate) label: String,
     hidden: bool,
     anchor: Option<Id>,
     anchor_x: f32,
 }
 
 /// The common head of scene items; the value reader is None for deleted items.
-fn item_head<'a>(r: &mut Reader<'a>) -> Result<(Seq, Option<Reader<'a>>)> {
+pub(crate) fn item_head<'a>(r: &mut Reader<'a>) -> Result<(Seq, Option<Reader<'a>>)> {
     let seq = Seq { parent: r.id(1)?, id: r.id(2)?, left: r.id(3)?, right: r.id(4)? };
     let deleted_length = r.int(5)?;
     let value = r.has_subblock(6)?;
@@ -278,10 +280,20 @@ fn author_ids(mut r: Reader) -> Result<Vec<(u16, String)>> {
     Ok(out)
 }
 
-fn tree_node(mut r: Reader) -> Result<(Id, Node)> {
+pub(crate) fn tree_node(mut r: Reader) -> Result<(Id, Node)> {
     let id = r.id(1)?;
     let mut node = Node::default();
-    let _label = r.has_subblock(2)?;
+    if let Some(mut label) = r.has_subblock(2)? {
+        // a label that can not be read leaves the layer without a name, it does not lose the layer
+        let mut text = || -> Result<String> {
+            label.id(1)?;
+            match label.has_subblock(2)? {
+                Some(mut s) => s.string(),
+                None => Ok(String::new()),
+            }
+        };
+        node.label = text().unwrap_or_default();
+    }
     if let Some(mut vis) = r.has_subblock(3)? {
         vis.id(1)?;
         vis.tag(2, TAG_BYTE1)?;
@@ -353,16 +365,16 @@ pub fn sequence(items: &[(Id, Id, Id)]) -> Vec<usize> {
 // ---------------------------------------------------------------- typed text
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum Glyph {
+pub(crate) enum Glyph {
     Char(char),
     /// Inline format switch: 1/2 bold on/off, 3/4 italic on/off.
     Format(u32),
     Deleted,
 }
 
-struct RootText {
+pub(crate) struct RootText {
     /// (id, left, right, glyph), one entry per character
-    chars: Vec<(Id, Id, Id, Glyph)>,
+    pub(crate) chars: Vec<(Id, Id, Id, Glyph)>,
     /// paragraph style by the id of the newline before the paragraph (END for the first)
     styles: HashMap<Id, Style>,
     x: f32,
@@ -370,7 +382,7 @@ struct RootText {
     width: f32,
 }
 
-fn root_text(mut r: Reader) -> Result<RootText> {
+pub(crate) fn root_text(mut r: Reader) -> Result<RootText> {
     r.id(1)?;
     let mut outer = r.subblock(2)?;
     let mut t = RootText { chars: Vec::new(), styles: HashMap::new(), x: -468.0, y: 234.0, width: 936.0 };
@@ -826,8 +838,20 @@ struct Tree {
 }
 
 impl Tree {
-    /// Draws a group: its strokes and sub groups in sequence order, moved by the group's anchor.
-    fn walk(&self, group: Id, dx: f32, dy: f32, depth: u8, items: &mut [Option<Item>], page: &mut Page) {
+    /// Draws a group: its strokes and sub groups in sequence order, moved by the group's anchor. The label of the
+    /// layer each stroke is in goes to `layers`, one per stroke of `page`.
+    #[allow(clippy::too_many_arguments)]
+    fn walk(
+        &self,
+        group: Id,
+        layer: &str,
+        dx: f32,
+        dy: f32,
+        depth: u8,
+        items: &mut [Option<Item>],
+        page: &mut Page,
+        layers: &mut Vec<String>,
+    ) {
         for &i in self.children.get(&group).map(|v| v.as_slice()).unwrap_or(&[]) {
             match items[i].take() {
                 Some(Item::Line(mut l)) => {
@@ -836,6 +860,7 @@ impl Tree {
                         p.y += dy;
                     }
                     page.lines.push(l);
+                    layers.push(layer.to_string());
                 }
                 Some(Item::Glyph(text, rects)) => {
                     page.highlights.push(text);
@@ -855,7 +880,9 @@ impl Tree {
                         x += node.map(|n| n.anchor_x).unwrap_or(0.0);
                         y += self.anchors.get(&a).copied().unwrap_or(0.0);
                     }
-                    self.walk(id, x, y, depth + 1, items, page);
+                    // a group right under the root is a layer; groups inside it belong to it
+                    let label = if group == ROOT { node.map(|n| n.label.as_str()).unwrap_or("") } else { layer };
+                    self.walk(id, label, x, y, depth + 1, items, page, layers);
                 }
                 None => {}
             }
@@ -970,6 +997,30 @@ pub(super) fn markdown(data: &[u8]) -> Result<Option<String>> {
 /// Everything drawn on a v6 page: layers from bottom to top, hidden layers left out, strokes moved to
 /// the text line they belong to.
 pub(super) fn parse(data: &[u8]) -> Result<Page> {
+    let (mut page, _) = scene(data)?;
+    let half = page.size.unwrap_or(DEFAULT_PAPER).0 / 2.0;
+    // from "x = 0 is the middle" to "x = 0 is the left edge"
+    page.lines.iter_mut().flat_map(|l| l.points.iter_mut()).for_each(|p| p.x += half);
+    page.rects.iter_mut().for_each(|r| r.x += half);
+    page.text.iter_mut().for_each(|t| t.x += half);
+    let h = half as f64;
+    for seg in page.shapes.iter_mut().flat_map(|s| s.segs.iter_mut()) {
+        match seg {
+            Seg::M(x, _) | Seg::L(x, _) => *x += h,
+            Seg::C(a, _, c, _, e, _) => {
+                *a += h;
+                *c += h;
+                *e += h;
+            }
+            Seg::Z => {}
+        }
+    }
+    Ok(page)
+}
+
+/// A v6 page in the scene's own coordinates (x = 0 in the middle of the page), with the label of the layer of each
+/// of its strokes.
+pub(crate) fn scene(data: &[u8]) -> Result<(Page, Vec<String>)> {
     if data.len() < HEADER_LEN {
         return Err(bad("too short".into()));
     }
@@ -1027,7 +1078,7 @@ pub(super) fn parse(data: &[u8]) -> Result<Page> {
     }
 
     let mut page = Page { version: 6, size: paper, authors, ..Default::default() };
-    let (paper_w, paper_h) = paper.unwrap_or(DEFAULT_PAPER);
+    let (_, paper_h) = paper.unwrap_or(DEFAULT_PAPER);
     let mut anchors = HashMap::new();
     match &text {
         Some(t) => {
@@ -1055,7 +1106,8 @@ pub(super) fn parse(data: &[u8]) -> Result<Page> {
     let mut taken: Vec<Option<Item>> = Vec::with_capacity(items.len());
     taken.extend(items.into_iter().map(|i| Some(i.1)));
     let tree = Tree { nodes, children, anchors };
-    tree.walk(ROOT, 0.0, 0.0, 0, &mut taken, &mut page);
+    let mut layers = Vec::new();
+    tree.walk(ROOT, "", 0.0, 0.0, 0, &mut taken, &mut page, &mut layers);
     // items of a group the root does not reach (a page another program wrote without its layer under the root):
     // drawn after the rest, unless their group is hidden
     let mut rest: Vec<Id> = tree
@@ -1066,28 +1118,13 @@ pub(super) fn parse(data: &[u8]) -> Result<Page> {
         .collect();
     rest.sort();
     for g in rest {
-        if !tree.nodes.get(&g).is_some_and(|n| n.hidden) {
-            tree.walk(g, 0.0, 0.0, 1, &mut taken, &mut page);
+        let node = tree.nodes.get(&g);
+        if !node.is_some_and(|n| n.hidden) {
+            let label = node.map(|n| n.label.clone()).unwrap_or_default();
+            tree.walk(g, &label, 0.0, 0.0, 1, &mut taken, &mut page, &mut layers);
         }
     }
-    // from "x = 0 is the middle" to "x = 0 is the left edge"
-    let half = paper_w / 2.0;
-    page.lines.iter_mut().flat_map(|l| l.points.iter_mut()).for_each(|p| p.x += half);
-    page.rects.iter_mut().for_each(|r| r.x += half);
-    page.text.iter_mut().for_each(|t| t.x += half);
-    let h = half as f64;
-    for seg in page.shapes.iter_mut().flat_map(|s| s.segs.iter_mut()) {
-        match seg {
-            Seg::M(x, _) | Seg::L(x, _) => *x += h,
-            Seg::C(a, _, c, _, e, _) => {
-                *a += h;
-                *c += h;
-                *e += h;
-            }
-            Seg::Z => {}
-        }
-    }
-    Ok(page)
+    Ok((page, layers))
 }
 
 #[cfg(test)]
