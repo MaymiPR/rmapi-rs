@@ -658,3 +658,111 @@ fn the_owners_fonts_reach_the_pdf() {
     assert_ne!(first_page(&mine).0, first_page(&render_pdf(&a).unwrap()).0);
     assert_eq!(render_with(&a, &Templates::none(), crate::fonts::Fonts::free(), &o).unwrap(), render_pdf(&a).unwrap());
 }
+
+/// A one-page PDF of `w` x `h` points turned by `rotate` degrees, on the page or (`inherited`) on its page tree, with
+/// a crop box when given.
+fn turned_pdf(w: f64, h: f64, rotate: i64, inherited: bool, crop: Option<[f64; 4]>) -> Vec<u8> {
+    let mut doc = Document::load_mem(&sized_pdf(w, h)).unwrap();
+    let page = *doc.get_pages().values().next().unwrap();
+    let parent = doc.get_dictionary(page).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+    let at = if inherited { parent } else { page };
+    doc.get_dictionary_mut(at).unwrap().set("Rotate", rotate);
+    if let Some(c) = crop {
+        let c: Vec<Object> = c.iter().map(|v| Object::Real(*v)).collect();
+        doc.get_dictionary_mut(page).unwrap().set("CropBox", c);
+    }
+    save(doc).unwrap()
+}
+
+#[test]
+fn a_turned_page_maps_its_shown_corners_to_its_own() {
+    let at = |turns: u8| Shown { llx: 50.0, lly: 60.0, w: 400.0, h: 600.0, turns };
+    // the shown page's top left corner is, on the page itself: its top left, turned a quarter clockwise its bottom
+    // left, turned half its bottom right, turned three quarters its top right
+    for (turns, corner) in [(0, (50.0, 660.0)), (1, (50.0, 60.0)), (2, (450.0, 60.0)), (3, (450.0, 660.0))] {
+        let s = at(turns);
+        let (_, h) = s.size();
+        assert_eq!(s.page_point(0.0, h), corner, "{turns} quarter turns");
+    }
+    assert_eq!(at(1).size(), (600.0, 400.0));
+    assert_eq!(
+        at(1).box_to_page([0.0, 0.0, 600.0, 400.0]),
+        [50.0, 60.0, 450.0, 660.0],
+        "the whole shown page is the box"
+    );
+}
+
+#[test]
+fn rotate_is_read_from_the_page_or_its_tree_and_in_quarter_turns() {
+    let turns = |pdf: Vec<u8>| {
+        let doc = Document::load_mem(&pdf).unwrap();
+        rotation(&doc, *doc.get_pages().values().next().unwrap())
+    };
+    assert_eq!(turns(turned_pdf(612.0, 792.0, 90, false, None)), 1);
+    assert_eq!(turns(turned_pdf(612.0, 792.0, 270, true, None)), 3, "inherited from the page tree");
+    assert_eq!(turns(turned_pdf(612.0, 792.0, -90, false, None)), 3, "a negative turn counts the other way");
+    assert_eq!(turns(turned_pdf(612.0, 792.0, 540, false, None)), 2);
+    assert_eq!(turns(turned_pdf(612.0, 792.0, 45, false, None)), 0, "not a quarter turn: none, as viewers do");
+}
+
+#[test]
+fn page_sizes_are_what_a_viewer_shows_turned_and_cropped() {
+    assert_eq!(pdf_page_sizes(&turned_pdf(612.0, 792.0, 90, false, None)).unwrap(), [(792.0, 612.0)]);
+    assert_eq!(pdf_page_sizes(&turned_pdf(612.0, 792.0, 180, true, None)).unwrap(), [(612.0, 792.0)]);
+    let cropped = turned_pdf(612.0, 792.0, 270, false, Some([36.0, 72.0, 536.0, 772.0]));
+    assert_eq!(pdf_page_sizes(&cropped).unwrap(), [(700.0, 500.0)]);
+}
+
+/// The first page of an annotated export of `pdf` with v6 ink from the top middle of the shown page, one inch right
+/// and down: its MediaBox and content, and its /Rotate.
+fn inch_on(pdf: Vec<u8>, annotations_only: bool) -> (Vec<f32>, String, Option<i64>) {
+    let content = br#"{"fileType":"pdf","formatVersion":2,"cPages":{"pages":[{"id":"p","idx":{"timestamp":"1:1","value":"ba"},"redir":{"timestamp":"1:2","value":0}}]}}"#;
+    let a = Archive::from_files(&files(&[
+        ("d.content", content.to_vec()),
+        ("d.pdf", pdf),
+        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &[(0.0, 0.0), (227.0, 227.0)]).bytes()),
+    ]));
+    let out =
+        render(&a, &Templates::none(), &Options { all_pages: true, annotations_only, ..Default::default() }).unwrap();
+    let doc = Document::load_mem(&out).unwrap();
+    let page = *doc.get_pages().values().next().unwrap();
+    let rotate = doc.get_dictionary(page).unwrap().get(b"Rotate").ok().and_then(|r| r.as_i64().ok());
+    let (mb, ops) = pages_of(&out).remove(0);
+    (mb, ops, rotate)
+}
+
+#[test]
+fn ink_on_a_turned_page_lands_where_the_tablet_showed_it() {
+    // a landscape A4 page turned a quarter: the tablet shows it portrait, 595.28 wide, and the ink is drawn on what it
+    // shows: the same strokes as on a portrait A4 page, put on the page by the turn's matrix
+    let (mb, ops, rotate) = inch_on(turned_pdf(841.89, 595.28, 90, false, None), false);
+    assert_eq!(mb, [0.0, 0.0, 841.89, 595.28], "the page keeps its box");
+    assert_eq!(rotate, Some(90), "and its turn");
+    assert!(ops.contains("q 0 1 -1 0 841.89 0.00 cm\n"), "{ops}");
+    assert!(ops.contains("297.64 841.89 m\n369.64 769.89 l"), "one inch right and down of the shown top middle: {ops}");
+    // the shown top middle is, on the page itself, the middle of its left edge
+    let s = Shown { llx: 0.0, lly: 0.0, w: 841.89, h: 595.28, turns: 1 };
+    let (x, y) = s.page_point(297.64, 841.89);
+    assert!(x.abs() < 0.01 && (y - 297.64).abs() < 0.01, "{x} {y}");
+    // half a turn and a crop box: the matrix starts from the crop box's far corner
+    let (mb, ops, _) = inch_on(turned_pdf(612.0, 792.0, 180, false, Some([36.0, 72.0, 576.0, 772.0])), false);
+    assert_eq!(mb, [0.0, 0.0, 612.0, 792.0]);
+    assert!(ops.contains("q -1 0 0 -1 576.00 772.00 cm\n"), "{ops}");
+    // an export of the ink alone turns its blank pages the same way
+    let (_, ops, rotate) = inch_on(turned_pdf(841.89, 595.28, 270, true, None), true);
+    assert_eq!(rotate, Some(270), "inherited, and kept on the blank page");
+    assert!(ops.contains("q 0 -1 1 0 0.00 595.28 cm\n"), "{ops}");
+}
+
+#[test]
+fn ink_beyond_a_turned_page_grows_the_right_side() {
+    // a stroke left of the shown page: on a page turned a quarter clockwise that is below the page itself
+    let content = br#"{"fileType":"pdf","formatVersion":2,"cPages":{"pages":[{"id":"p","idx":{"timestamp":"1:1","value":"ba"},"redir":{"timestamp":"1:2","value":0}}]}}"#;
+    let a = Archive::from_files(&files(&[
+        ("d.content", content.to_vec()),
+        ("d.pdf", turned_pdf(841.89, 595.28, 90, false, None)),
+        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &[(-1200.0, 300.0), (-1100.0, 400.0)]).bytes()),
+    ]));
+    let (mb, _) = pages_of(&render_pdf(&a).unwrap()).remove(0);
+    assert!(mb[1] < 0.0 && mb[0] == 0.0 && mb[2] >= 841.89 && mb[3] >= 595.28, "{mb:?}");
+}
