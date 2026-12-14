@@ -38,6 +38,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - The library can mirror a library with a broken document (`Tree::lenient`): the document is kept as the server
   has it and reported, so one unreadable `.metadata` or missing blob does not block every write. It can also add a
   file whose blob is already stored (`Doc::add_stored`).
+- The library reads the strokes of a v6 page with their layers (`ink::read_strokes`), moves them between the frame
+  of a PDF page and of a notebook page (`ink::Frame`, `ink::Stroke::transformed`), writes them into a layer of a
+  page the tablet keeps editing (`ink::write_strokes`, `ink::blank_page`), and draws a page's ink as SVG
+  (`ink::svg`).
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 

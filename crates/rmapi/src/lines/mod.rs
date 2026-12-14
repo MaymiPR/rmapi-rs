@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 use crate::fonts::Face;
 use crate::templates::Shape;
 
-mod v6;
+pub(crate) mod v6;
 
 pub use v6::{Id, sequence};
 

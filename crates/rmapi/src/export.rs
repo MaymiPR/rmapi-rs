@@ -286,9 +286,6 @@ impl Map {
 
 type Rgb = (f64, f64, f64);
 
-/// Points per scene unit of ink on a PDF page, software 3: 226 units per inch on every tablet.
-const PDF_SCALE: f64 = 72.0 / 226.0;
-
 /// The yellow of the highlighter, the colour a highlight with no colour of its own is drawn in.
 const HIGHLIGHT_YELLOW: [u8; 3] = [251, 247, 25];
 
@@ -1155,8 +1152,9 @@ fn pdf_with_ink(
         if s.drawn.as_ref().is_some_and(|p| p.version == 6) && !m.turned {
             // software 3.x measures x from the middle of the PDF page and y from its top, at a fixed scale (see the
             // module docs); the reader counts x from the left of the paper, so its middle is the page's middle
-            m.scale = PDF_SCALE;
-            m.ox = ox + w / 2.0 - s.paper.w / 2.0 * m.scale;
+            let f = crate::ink::Frame::pdf_page(w, h);
+            m.scale = w / f.w;
+            m.ox = ox - (f.x + s.paper.w / 2.0) * m.scale;
         }
         let ops = s.drawn.as_ref().map(|p| draw_ops(p, &m)).unwrap_or_default();
         overlay(&mut doc, page, ops, &resources)?;
@@ -1167,6 +1165,83 @@ fn pdf_with_ink(
         return Err(Error::Invalid("the document has no pages".into()));
     }
     finish(doc, kids, o)
+}
+
+/// The size in points of each page of a PDF, in page order: what a viewer shows of it (its crop box, else its media
+/// box). With [`crate::ink::Frame::pdf_page`], where each page lies in page units.
+pub fn pdf_page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64)>> {
+    let mut doc = Document::load_mem(pdf).map_err(pdf_error)?;
+    if doc.is_encrypted() {
+        doc.decrypt("").map_err(|e| Error::Format(format!("the PDF is encrypted: {e}")))?;
+    }
+    Ok(doc.get_pages().into_values().map(|p| page_box(&doc, p)).map(|(_, _, w, h)| (w, h)).collect())
+}
+
+/// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export. `tilted`
+/// says the points store the tilt of the pen (v3 and v5 pages), not the direction of the stroke.
+pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
+    let hex = |(r, g, b): Rgb| {
+        format!("#{:02x}{:02x}{:02x}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
+    };
+    let path = |pts: &[Point]| {
+        let mut d = String::new();
+        for (i, p) in pts.iter().enumerate() {
+            d.push_str(&format!("{}{:.1} {:.1}", if i == 0 { "M" } else { " L" }, p.x, p.y));
+        }
+        if pts.len() == 1 {
+            d.push_str(&format!(" L{:.1} {:.1}", pts[0].x, pts[0].y));
+        }
+        d
+    };
+    let mut s = String::new();
+    for line in lines {
+        let t = tool(line.brush);
+        if line.points.is_empty() || t == Tool::Eraser {
+            continue;
+        }
+        if matches!(t, Tool::Highlighter | Tool::Shader) {
+            let mean = line.points.iter().map(|p| p.width as f64).sum::<f64>() / line.points.len() as f64;
+            let opacity = match (t, line.rgb.and(line.alpha)) {
+                (Tool::Shader, Some(a)) => a as f64 / 255.0,
+                (Tool::Shader, None) => 0.25,
+                _ => 0.6,
+            };
+            let cap = if t == Tool::Shader { "round" } else { "butt" };
+            s.push_str(&format!(
+                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\" style=\"mix-blend-mode:multiply\"/>\n",
+                path(&line.points),
+                hex(pen_rgb(line, true)),
+                mean.max(20.0)
+            ));
+            continue;
+        }
+        let base = pen_rgb(line, false);
+        let step = run_length(t);
+        let mut from = 0;
+        while from < line.points.len() {
+            let to = from.saturating_add(step).saturating_add(1).min(line.points.len());
+            let ink = paint(t, line, &line.points[from], tilted, base);
+            // graphite is drawn as a lighter solid line, by how dense its grain is
+            let opacity = match ink.grain {
+                Some(0) => 0.45,
+                Some(1) => 0.7,
+                Some(_) => 0.9,
+                None => 1.0,
+            };
+            s.push_str(&format!(
+                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}/>\n",
+                path(&line.points[from..to]),
+                hex(ink.color),
+                ink.width.clamp(0.8, 100.0),
+                if opacity < 1.0 { format!(" stroke-opacity=\"{opacity}\"") } else { String::new() }
+            ));
+            if to == line.points.len() {
+                break;
+            }
+            from = to - 1;
+        }
+    }
+    s
 }
 
 /// Puts the pages in a new page tree, numbers them if asked, and writes the PDF.

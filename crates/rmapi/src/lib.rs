@@ -7,6 +7,7 @@
 //! - [`upload`] and [`download`]: the files of a new document, and `.rmdoc` archives.
 //! - [`lines`] and [`export`]: `.rm` pages of versions 3, 5 and 6, and the PDF with what was drawn, with the
 //!   [`fonts`] typed text is set in and the page [`templates`] drawn under notebook pages.
+//! - [`ink`]: the strokes of a page read out, moved between the forms of a document, and written into a layer.
 //! - [`filetree`]: folders, paths and patterns over the mirrored library.
 //!
 //! The default `net` feature adds the HTTP client (`transport`), the config file (`config`), sign-in and the
@@ -23,6 +24,7 @@ pub mod error;
 pub mod export;
 pub mod filetree;
 pub mod fonts;
+pub mod ink;
 pub mod lines;
 #[cfg(feature = "net")]
 pub mod ops;
