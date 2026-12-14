@@ -635,12 +635,16 @@ fn template_ops(
     };
     let steps =
         |first: f64, pitch: f64, end: f64| (0..).map(move |i| first + i as f64 * pitch).take_while(move |v| *v < end);
+    // rows and columns are laid on a square as wide as the screen is high, centred on the paper (the tablet's
+    // template files of software 3.29)
+    let origin = width / 2.0 - screen_h / 2.0;
     if n.contains("grid") {
-        let pitch = size(39.0, 52.0, 78.0);
-        for y in steps(pitch, pitch, height) {
+        let (pitch, shift) = (size(52.0, 78.3, 104.0), size(-25.0, 0.0, -78.0));
+        for y in steps(0.0, pitch, height) {
             hline(&mut s, y, 0.0, width);
         }
-        for x in steps(pitch, pitch, width) {
+        let first = (origin + shift).rem_euclid(pitch);
+        for x in steps(first, pitch, width) {
             vline(&mut s, x);
         }
     } else if n.contains("dots") {
@@ -662,12 +666,21 @@ fn template_ops(
             s.push_str(&format!("{:.2} {:.2} {:.2} {:.2} re S\n", p0.0, p0.1, p1.0 - p0.0, p1.1 - p0.1));
         }
     } else if n.contains("lines") || n.contains("lined") || n.contains("margin") {
-        let pitch = size(52.0, 70.0, 94.0);
-        for y in steps(164.0, pitch, height - 30.0) {
+        let margin = n.contains("margin");
+        let pitch = size(52.0, 78.7, 97.0);
+        // the first line: 160 on a paper up to 1000 wide, else where each template puts it
+        let first = if width <= 1000.0 {
+            160.0
+        } else if margin {
+            size(154.0, 177.8, 162.0)
+        } else {
+            size(0.0, 177.8, 162.0)
+        };
+        for y in steps(first, pitch, height) {
             hline(&mut s, y, 0.0, width);
         }
-        if n.contains("margin") {
-            vline(&mut s, size(160.0, 220.0, 300.0));
+        if margin {
+            vline(&mut s, origin + 478.0);
         }
     } else {
         if !n.is_empty() && n != "blank" {
