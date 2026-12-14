@@ -185,7 +185,8 @@ impl Tree {
     }
 
     /// Applies `change` and points the root at the result. `change` runs again on a freshly mirrored tree when
-    /// another client wrote first; it uploads whatever blobs it needs.
+    /// another client wrote first; it uploads whatever blobs it needs. When the result is the root the tree already
+    /// stands on, nothing is written: the server keeps its root and generation, and no tablet is told to sync.
     pub fn commit(
         &mut self,
         remote: &dyn Remote,
@@ -204,6 +205,9 @@ impl Tree {
             loop {
                 let mut rows: Vec<Entry> = self.docs.iter().map(|d| d.entry.clone()).collect();
                 let (bytes, hash) = Index::serialize(schema, &mut rows)?;
+                if hash == self.hash {
+                    return Ok(());
+                }
                 remote.put_blob(&hash, "root.docSchema", &bytes)?;
                 match remote.put_root(&hash, self.generation, broadcast) {
                     Ok(generation) => {
@@ -263,6 +267,13 @@ mod tests {
         (r, t)
     }
 
+    /// A change that moves the root: document "b" gets a new name.
+    fn rename(t: &mut Tree, r: &dyn Remote) -> Result<()> {
+        let d = t.doc_mut("b").unwrap();
+        d.edit_metadata(r, |m| m.0.set("visibleName", "B renamed"))?;
+        d.store_index(r)
+    }
+
     fn root_rows(r: &MemoryRemote) -> (Schema, Vec<Entry>) {
         let i = Index::parse(&r.blob(&r.root().hash).unwrap()).unwrap();
         (i.schema, i.entries)
@@ -296,6 +307,27 @@ mod tests {
         }
         let content = b.content.as_ref().unwrap();
         assert_eq!(content.0.str("zoomMode"), Some("bestFit"), "the content is not rewritten");
+    }
+
+    #[test]
+    fn a_commit_that_changes_nothing_leaves_the_root() {
+        let (r, mut t) = library(Schema::V3);
+        let before = r.root();
+        // a document index stored again as it was, and no edit at all
+        t.commit(&r, true, 2, |t, r| t.doc_mut("b").unwrap().store_index(r)).unwrap();
+        t.commit(&r, true, 2, |_, _| Ok(())).unwrap();
+        assert_eq!(r.root(), before, "the root and its generation stay");
+        assert!(r.state.lock().unwrap().root_writes.is_empty(), "no root was written");
+        assert_eq!((t.hash.as_str(), t.generation), (before.hash.as_str(), before.generation));
+        // a real change still moves the root
+        t.commit(&r, true, 2, |t, r| {
+            let d = t.doc_mut("b").unwrap();
+            d.edit_metadata(r, |m| m.0.set("visibleName", "B2"))?;
+            d.store_index(r)
+        })
+        .unwrap();
+        assert_eq!(r.root().generation, before.generation + 1);
+        assert_eq!(t.hash, r.root().hash);
     }
 
     /// A library with a good document "a", "bad" whose .metadata is not JSON, and "gone" whose index blob is missing.
@@ -393,15 +425,15 @@ mod tests {
         let (r, mut t) = library(Schema::V3);
         r.state.lock().unwrap().refuse_root_writes = 2;
         let mut runs = 0;
-        t.commit(&r, false, 1, |_, _| {
+        t.commit(&r, false, 1, |t, r| {
             runs += 1;
-            Ok(())
+            rename(t, r)
         })
         .unwrap();
         assert_eq!(runs, 3);
 
         r.state.lock().unwrap().refuse_root_writes = 100;
-        let e = t.commit(&r, false, 1, |_, _| Ok(())).unwrap_err();
+        let e = t.commit(&r, false, 1, rename).unwrap_err();
         assert!(matches!(e, Error::SyncConflict { attempts: COMMIT_ATTEMPTS }), "{e}");
     }
 
@@ -409,7 +441,7 @@ mod tests {
     fn a_refused_schema_3_root_is_written_as_schema_4() {
         let (r, mut t) = library(Schema::V3);
         r.state.lock().unwrap().refuse_schema_3_roots = true;
-        t.commit(&r, false, 1, |_, _| Ok(())).unwrap();
+        t.commit(&r, false, 1, rename).unwrap();
         assert_eq!(root_rows(&r).0, Schema::V4);
         assert_eq!(t.schema, Schema::V4);
     }
