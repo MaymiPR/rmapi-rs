@@ -5,6 +5,9 @@
 //! laid out as the tablet lays it out (see [`TextRun`]), the marks of its lists, the paper size the page states and
 //! its authors. Strokes inside groups anchored to typed text are moved to the line they belong to.
 //!
+//! The typed text of a version 6 page is also written: [`set_markdown`] changes it to match Markdown the way the
+//! tablet changes it, and [`page_with_markdown`] makes a new page holding it.
+//!
 //! Version 6 is a list of blocks of tagged fields. The reader skips a field it does not know and a block it can not
 //! read, so a field a newer firmware adds does not break the page.
 
@@ -12,8 +15,11 @@ use crate::error::{Error, Result};
 use crate::fonts::Face;
 use crate::templates::Shape;
 
+pub(crate) mod blocks;
+mod text;
 pub(crate) mod v6;
 
+pub use text::{TextItem, TextValue, clock, delete_text_items, page_with_markdown, set_markdown, text_items};
 pub use v6::{Id, sequence};
 
 const HEADER_LEN: usize = 43;
@@ -145,7 +151,7 @@ pub fn parse(data: &[u8]) -> Result<Page> {
 /// The typed text of a page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###` for
 /// the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbered items as the tablet numbers
 /// them, a tab per list level, and `**bold**` and `*italic*`. None when the page has no typed text (pages before
-/// version 6 have none).
+/// version 6 have none). [`set_markdown`] writes it back.
 pub fn markdown(data: &[u8]) -> Result<Option<String>> {
     match version(data) {
         Some(6) => v6::markdown(data),
