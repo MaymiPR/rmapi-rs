@@ -55,6 +55,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Improved
 
+- `ink::svg` draws ballpoints as the tablet's screen shows them: a software 3 ballpoint's grain thins out from full
+  ink at pressure 0.7 to half the line at the lightest touch, and to 95% when moved fast; a software 2 ballpoint
+  loses about 8% below pressure 0.8. `ink::svg_with` with `Look::Pdf` keeps the look of the PDF export, which stays
+  solid, as the tablet's own export is.
 - `geta`: typed text is set in IBM Plex Sans and Noto Serif, chosen by measuring the tablet's own PDF export: Plex
   Sans has the tablet's x-height and cap height at its sizes, second subheadings are Medium as on the tablet, and
   titles have the tablet's taller lowercase. Letters these fonts lack come from Noto Sans.

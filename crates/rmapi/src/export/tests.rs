@@ -766,3 +766,43 @@ fn ink_beyond_a_turned_page_grows_the_right_side() {
     let (mb, _) = pages_of(&render_pdf(&a).unwrap()).remove(0);
     assert!(mb[1] < 0.0 && mb[0] == 0.0 && mb[2] >= 841.89 && mb[3] >= 595.28, "{mb:?}");
 }
+
+/// A ballpoint of software 3 as the tablet's screen shows it: half ink at the lightest touch, full from pressure 0.7,
+/// up to a fifth lighter when moved fast; the PDF stays opaque, as the tablet's own export is.
+#[test]
+fn ballpoints_are_as_light_on_screen_as_the_tablet_shows_them() {
+    let pt = |pressure: f32, speed: f32| Point { x: 0.0, y: 0.0, speed, width: 4.0, tilt: 0.0, pressure };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    // the grain noise lets half the band through at an ink of 127.5, all of it at 255
+    assert!(near(noise_cover(127.5), 0.508) && near(noise_cover(255.0), 1.0) && near(noise_cover(0.0), 0.0));
+    assert!(near(screen_ink(15, &pt(0.0, 0.0)), 0.508));
+    assert!(near(screen_ink(15, &pt(0.35, 4.0)), noise_cover(255.0 * 0.75)));
+    assert!(near(screen_ink(15, &pt(0.7, 4.0)), 1.0) && near(screen_ink(15, &pt(1.0, 4.0)), 1.0));
+    assert!(near(screen_ink(15, &pt(1.0, 17.5)), noise_cover(230.0)));
+    assert!(near(screen_ink(15, &pt(1.0, 60.0)), 0.95));
+    // software 2: a stipple below pressure 0.8
+    assert!(near(screen_ink(2, &pt(0.5, 0.0)), STIPPLE) && near(screen_ink(2, &pt(0.8, 0.0)), 1.0));
+    // other pens, for now, as before
+    assert!(near(screen_ink(17, &pt(0.1, 60.0)), 1.0));
+    let line = |pressure: f32| Line {
+        brush: 15,
+        color: 0,
+        rgb: None,
+        alpha: None,
+        id: None,
+        scale: 2.0,
+        points: (0..6).map(|i| Point { x: i as f32 * 10.0, ..pt(pressure, 4.0) }).collect(),
+    };
+    let light = svg_lines(&[line(0.35)], false, true);
+    let expected = (screen_ink(15, &pt(0.35, 4.0)) * 1000.0).round() / 1000.0;
+    assert!(light.contains(&format!("stroke-opacity=\"{expected}\"")) && (0.89..0.91).contains(&expected), "{light}");
+    assert!(!svg_lines(&[line(0.9)], false, true).contains("stroke-opacity"));
+    // the PDF's look, on request
+    assert!(!svg_lines(&[line(0.35)], false, false).contains("stroke-opacity"));
+    // the PDF draws the light stroke as the heavy one
+    let ops = |l: Line| {
+        let page = Page { version: 6, lines: vec![l], ..Default::default() };
+        draw_ops(&page, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free())
+    };
+    assert_eq!(ops(line(0.35)), ops(line(0.9)));
+}
