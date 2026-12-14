@@ -14,6 +14,8 @@ use crate::templates::Shape;
 
 mod v6;
 
+pub use v6::{Id, sequence};
+
 const HEADER_LEN: usize = 43;
 const PREFIX: &[u8] = b"reMarkable .lines file, version=";
 

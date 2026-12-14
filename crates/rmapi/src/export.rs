@@ -886,9 +886,30 @@ fn save(mut doc: Document) -> Result<Vec<u8>> {
     doc.save_to(&mut out).map_err(|e| Error::Format(format!("writing the PDF: {e}")))?;
     Ok(out)
 }
-/// One notebook page drawn on a sheet as large as the tablet's screen: (width, height, content stream), in pdf
-/// points with y up. A page scrolled further down than the screen gets a longer sheet.
-fn sheet_ops(
+/// One notebook page drawn on a sheet as large as the tablet's screen, with its template: the sheet's width and
+/// height, and its PDF content stream, in points with y up. A page scrolled further down than the screen gets a
+/// longer sheet. The stream names the resources of [`render`]'s pages (`/RmInk`, `/RmF0` ...).
+pub fn sheet_ops(
+    templates: &Templates,
+    template: &str,
+    paper: Paper,
+    drawn: Option<&Page>,
+    landscape: bool,
+) -> (f64, f64, String) {
+    let (w, h, ops, _) = sheet(templates, template, paper, drawn, landscape);
+    (w, h, ops)
+}
+
+/// The paper of a page: what the page states, else what the document says, else the first two tablets'.
+pub fn paper_of(page: Option<&Page>, document: Option<Paper>) -> Paper {
+    match page.and_then(|p| p.size) {
+        Some((w, h)) => Paper::of(w as f64, h as f64),
+        None => document.unwrap_or(Paper::CLASSIC),
+    }
+}
+
+/// [`sheet_ops`], with the map of device units to the sheet.
+fn sheet(
     templates: &Templates,
     template: &str,
     paper: Paper,
@@ -1043,7 +1064,7 @@ fn new_sheet(
     landscape: bool,
     resources: &[(&'static str, Dictionary)],
 ) -> Result<ObjectId> {
-    let (w, h, ops, m) = sheet_ops(templates, &s.template, s.paper, s.drawn.as_ref(), landscape);
+    let (w, h, ops, m) = sheet(templates, &s.template, s.paper, s.drawn.as_ref(), landscape);
     let content = doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes()));
     let mut res = Dictionary::new();
     for (key, d) in resources {
