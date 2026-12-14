@@ -363,20 +363,15 @@ fn tools_have_their_character() {
             .map(|l| l.rsplit(' ').nth(1).unwrap().to_string())
             .collect::<std::collections::BTreeSet<_>>()
     };
-    // a fineliner is one even line; a ballpoint swells with pressure and gets darker
+    // a fineliner is one even line; on a v6 page a ballpoint is as wide and as dark as the tablet stores it
     assert_eq!(stroke(17).matches("S\n").count(), 1);
     let ball = stroke(15);
-    assert!(widths(&ball).len() > 1, "{ball}");
-    assert!(ball.contains("0.000 0.000 0.000 SC") && !ball.lines().next_back().unwrap().is_empty());
-    assert!(
-        ball.lines().any(|l| l.contains(" SC ") && !l.contains("0.000 0.000 0.000")),
-        "light where the pen barely touched"
-    );
+    assert_eq!(widths(&ball).len(), 1, "{ball}");
+    assert!(ball.lines().filter(|l| l.contains(" SC ")).all(|l| l.contains("0.000 0.000 0.000")), "{ball}");
     // pencils are painted with grain, lighter grain for a light touch
     let pencil = stroke(14);
-    assert!(pencil.contains("/RmPcs CS") && pencil.contains("/RmG0 SCN") && pencil.contains("/RmG2 SCN"), "{pencil}");
-    // a mechanical pencil is lighter: about a third of a ballpoint's ink, on a Paper Pro Move's screen
-    assert!(stroke(13).contains("/RmG1 SCN"));
+    assert!(pencil.contains("/RmPcs CS") && pencil.contains("/RmG0 SCN") && pencil.contains("/RmG3 SCN"), "{pencil}");
+    assert_eq!(stroke(13), pencil, "a mechanical pencil draws as a pencil does");
     // see-through tools stay one path so they do not darken where pieces meet
     assert_eq!(stroke(18).matches("S\n").count(), 1);
     assert!(stroke(23).contains("/RmShade gs"));
@@ -396,7 +391,7 @@ fn tools_have_their_character() {
     assert!(ext_gstates().get(b"RmA8").is_ok());
     // a calligraphy pen is as wide as the tablet stores it, whatever the pressure
     assert_eq!(widths(&stroke(21)).len(), 1, "{}", stroke(21));
-    // colours as a Paper Pro Move shows them
+    // colours as a Paper Pro Move draws them
     let red = Line { brush: 17, color: 7, rgb: None, alpha: None, id: None, scale: 2.0, points: vec![] };
     assert_eq!(pen_rgb(&red, false), (1.0, 0.0, 0.0));
     assert!(stroke(6).is_empty() && stroke(8).is_empty());
@@ -511,10 +506,6 @@ fn highlights_lie_under_the_text_in_their_colour() {
         assert!(hl(id, None).contains("0.984 0.969 0.098 RG"), "colour {id}: {}", hl(id, None));
     }
     let g = ext_gstates();
-    for key in [b"RmHighlight".as_slice(), b"RmShade", b"RmA8"] {
-        let d = g.get(key).unwrap().as_dict().unwrap();
-        assert_eq!(d.get(b"BM").unwrap().as_name().unwrap(), b"Multiply");
-    }
     // on white a highlight shows its colour at full strength, as the tablet draws it
     let d = g.get(b"RmHighlight").unwrap().as_dict().unwrap();
     assert_eq!(d.get(b"ca").unwrap().as_float().unwrap(), 1.0);
@@ -597,4 +588,54 @@ fn ruled_templates_follow_the_tablets_files() {
     let (rows, columns) = ruled("P Grid medium", 1404.0, 1872.0);
     assert!((rows[1] - 78.3).abs() < 0.01, "{rows:?}");
     assert!((columns[0] - (702.0f64 - 936.0).rem_euclid(78.3)).abs() < 0.01, "{columns:?}");
+}
+
+/// The pens of software 3 against the tablet's own PDF export (a Paper Pro Move with software 3.29.1) of strokes
+/// with a stored width of 4 and pressures from 0.35 to 0.75, measured across the outlines it drew.
+#[test]
+fn v6_pens_are_as_wide_as_the_tablets_pdf_export_draws_them() {
+    let at = |t: Tool, pressure: f32| {
+        let p = Point { width: 4.0, pressure, speed: 4.0, ..Default::default() };
+        paint_v6(t, &p, (0.0, 0.0, 0.0))
+    };
+    let near = |t: Tool, pressure: f32, measured: f64, within: f64| {
+        let got = at(t, pressure).width;
+        assert!((got - measured).abs() <= within, "{t:?} at {pressure}: {got}, the tablet {measured}");
+    };
+    // the stored width, at every pressure (measured 3.9 to 4.1 along the stroke)
+    for t in [Tool::Ballpoint, Tool::Fineliner, Tool::Calligraphy] {
+        for pressure in [0.35, 0.55, 0.75] {
+            near(t, pressure, 4.0, 0.01);
+            assert_eq!(at(t, pressure).grain, None);
+        }
+    }
+    // a marker: 3.0 of 4 at every pressure (measured 2.6 to 3.6, mostly 2.9 to 3.1)
+    for pressure in [0.35, 0.55, 0.75] {
+        near(Tool::Marker, pressure, 3.0, 0.01);
+    }
+    // pencils: a band of 3.5, with 16%, 31% and 50% of it graphite at pressure 0.42, 0.55 and 0.68
+    for t in [Tool::Pencil, Tool::MechanicalPencil] {
+        near(t, 0.55, 3.5, 0.01);
+        for (pressure, inked) in [(0.42, 0.16), (0.55, 0.31), (0.68, 0.50)] {
+            let cover = GRAIN_COVER[at(t, pressure).grain.unwrap()];
+            assert!((cover - inked).abs() <= 0.03, "{t:?} at {pressure}: {cover}, the tablet {inked}");
+        }
+    }
+    // a paintbrush: solid 3.0 to 3.2 from pressure 0.55, about 2 at 0.45, specks only below 0.41
+    near(Tool::Brush, 0.6, 3.1, 0.1);
+    near(Tool::Brush, 0.7, 3.1, 0.1);
+    near(Tool::Brush, 0.45, 2.0, 0.1);
+    assert!(at(Tool::Brush, 0.6).grain.is_none() && at(Tool::Brush, 0.38).grain == Some(0));
+}
+
+/// Highlights and shading in the tablet's own PDF export: full-strength stored colour, blended with Darken.
+#[test]
+fn v6_highlights_blend_as_the_tablets_pdf_export_does() {
+    let g = ext_gstates();
+    for key in [b"RmHighlight".as_slice(), b"RmShade", b"RmA8"] {
+        assert_eq!(g.get(key).unwrap().as_dict().unwrap().get(b"BM").unwrap().as_name().unwrap(), b"Darken");
+    }
+    // the blue ballpoint: 0.188 0.290 0.878 in the tablet's PDF
+    let blue = Line { brush: 15, color: 6, rgb: None, alpha: None, id: None, scale: 2.0, points: vec![] };
+    assert_eq!(pen_rgb(&blue, false), (48.0 / 255.0, 74.0 / 255.0, 224.0 / 255.0));
 }

@@ -62,8 +62,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   them: the rows, the first line and the margin line in the tablet's places on every paper size.
 - `geta`: pencil and paintbrush strokes from software 3 no longer change width, or vanish, with the direction
   they were drawn in. Highlights lie under the text in their own colour, and a highlight of a colour id the
-  palette does not know is yellow instead of grey. Highlights show their colour at full strength, and the
-  mechanical pencil is lighter, as a Paper Pro Move draws them.
+  palette does not know is yellow instead of grey. Pens on pages from software 3 are drawn as the
+  tablet's own PDF export draws them: ballpoint, marker, pencils and paintbrush at the tablet's widths, pencil
+  grain by pressure, highlights at full strength with the Darken blend, and the tablet's blue.
 - Every blob request names a file with an extension, as the reMarkable cloud requires.
 - 429 and 5xx answers are retried with backoff and `Retry-After`; an expired user token is renewed during a run.
 - The pairing prompt shows the configured host.

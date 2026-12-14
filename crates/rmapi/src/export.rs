@@ -301,7 +301,8 @@ fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
         (_, 3 | 13) => [255, 255, 0],
         (_, 4 | 10) => [0, 255, 0],
         (_, 5) => [255, 192, 203],
-        (_, 6) => [0, 0, 255],
+        // blue as the tablet's own PDF export draws it (its screen shows 0, 0, 255)
+        (_, 6) => [48, 74, 224],
         (_, 7) => [255, 0, 0],
         (_, 11) => [0, 255, 255],
         (_, 12) => [255, 0, 255],
@@ -358,7 +359,7 @@ fn tool(brush: i32) -> Tool {
 struct Paint {
     width: f64,
     color: Rgb,
-    /// graphite grain: 0 light, 1 medium, 2 heavy
+    /// graphite grain, an index into [`GRAIN_COVER`]
     grain: Option<usize>,
 }
 
@@ -371,6 +372,9 @@ struct Paint {
 /// v6 file stores is the direction the stroke moves in, and narrowing by it made pencil and paintbrush strokes
 /// change width, or vanish, with the direction they were drawn in.
 fn paint(t: Tool, line: &Line, p: &Point, tilted: bool, base: Rgb) -> Paint {
+    if !tilted {
+        return paint_v6(t, p, base);
+    }
     let tilt = if tilted { p.tilt as f64 } else { 0.0 };
     let (w, pressure, speed) = (p.width as f64, p.pressure.clamp(0.0, 1.0) as f64, p.speed as f64);
     let scale = if line.scale > 0.0 { line.scale as f64 } else { 2.0 };
@@ -395,17 +399,48 @@ fn paint(t: Tool, line: &Line, p: &Point, tilted: bool, base: Rgb) -> Paint {
                 0.7 * ((0.8 * scale + 0.5 * pressure) * w - 0.25 * tilt.max(0.0).powf(1.8) - 0.6 * speed / 50.0);
             let dark = (-0.1 * speed / 35.0 + pressure).clamp(0.0, 1.0) - 0.1;
             let grain = if dark < 0.35 {
-                0
-            } else if dark < 0.65 {
                 1
-            } else {
+            } else if dark < 0.65 {
                 2
+            } else {
+                3
             };
             Paint { width: width.min(scale * 10.0), color: base, grain: Some(grain) }
         }
         // a mechanical pencil leaves about a third of the graphite a ballpoint leaves ink (a Paper Pro Move's screen)
-        Tool::MechanicalPencil => Paint { width: w.max(1.2), color: base, grain: Some(1) },
+        Tool::MechanicalPencil => Paint { width: w.max(1.2), color: base, grain: Some(2) },
         _ => solid(w, base),
+    }
+}
+
+/// The share of a graphite stroke's band that takes graphite, per grain level.
+const GRAIN_COVER: [f64; 4] = [0.15, 0.3, 0.5, 0.72];
+
+/// The grain level closest to a cover.
+fn grain_for(cover: f64) -> usize {
+    (0..GRAIN_COVER.len())
+        .min_by(|a, b| (GRAIN_COVER[*a] - cover).abs().total_cmp(&(GRAIN_COVER[*b] - cover).abs()))
+        .unwrap()
+}
+
+/// The pens of software 3 (`.rm` v6), as the tablet draws them in its own PDF export (a Paper Pro Move with
+/// software 3.29.1, measured on strokes of known width and pressure). The stored width already holds what
+/// pressure and nib do to a ballpoint, a fineliner and a calligraphy pen; the others are measured against it:
+/// - a marker leaves 0.75 of the stored width, whatever the pressure;
+/// - a pencil and a mechanical pencil leave a grainy band 0.875 of the stored width, of which about
+///   1.3 * (pressure - 0.3) takes graphite (16% at pressure 0.42, 50% at 0.68);
+/// - a paintbrush is solid ink 0.78 of the stored width from pressure 0.55, thinning to 0.5 of it at 0.45, and
+///   below 0.41 leaves only specks.
+fn paint_v6(t: Tool, p: &Point, base: Rgb) -> Paint {
+    let (w, pressure) = (p.width as f64, p.pressure.clamp(0.0, 1.0) as f64);
+    let solid = |width: f64| Paint { width, color: base, grain: None };
+    let graphite = |width: f64| Paint { width, color: base, grain: Some(grain_for(1.3 * (pressure - 0.3))) };
+    match t {
+        Tool::Marker => solid(0.75 * w),
+        Tool::Pencil | Tool::MechanicalPencil => graphite(0.875 * w),
+        Tool::Brush if pressure < 0.41 => graphite(0.875 * w),
+        Tool::Brush => solid(w * (2.6 * (pressure - 0.26)).clamp(0.3, 0.78)),
+        _ => solid(w.max(0.6)),
     }
 }
 
@@ -414,7 +449,8 @@ fn run_length(t: Tool) -> usize {
     match t {
         Tool::Ballpoint => 5,
         Tool::Marker => 3,
-        Tool::Pencil | Tool::Brush | Tool::Calligraphy => 2,
+        // graphite follows the pressure closely (a mechanical pencil's grain does too, on software 3)
+        Tool::Pencil | Tool::MechanicalPencil | Tool::Brush | Tool::Calligraphy => 2,
         _ => usize::MAX,
     }
 }
@@ -788,17 +824,15 @@ fn fonts() -> Dictionary {
 fn ext_gstates() -> Dictionary {
     let mut d = dictionary! {
         "RmInk" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0 },
-        // highlights and shading multiply with the page, so they lie under its text instead of greying it, the way
-        // ink on the tablet's screen does
-        // a highlight shows its colour at full strength on white (a Paper Pro Move, software 3.29.1); Multiply keeps
-        // the text under it readable
-        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0, "BM" => "Multiply" },
-        "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25, "BM" => "Multiply" },
+        // highlights and shading darken the page, as the tablet's own PDF export blends them (software 3.29.1): a
+        // highlight shows its colour at full strength on white, and the text under it stays as dark as it was
+        "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0, "BM" => "Darken" },
+        "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25, "BM" => "Darken" },
     };
     // opacities in sixteenths, for shaders that store their own
     for k in 1..=16 {
         let a = k as f32 / 16.0;
-        d.set(format!("RmA{k}"), dictionary! { "Type" => "ExtGState", "CA" => a, "ca" => a, "BM" => "Multiply" });
+        d.set(format!("RmA{k}"), dictionary! { "Type" => "ExtGState", "CA" => a, "ca" => a, "BM" => "Darken" });
     }
     d
 }
@@ -840,7 +874,7 @@ fn grain_pattern(cover: f64, seed: u64) -> Stream {
 /// Everything the drawing operators refer to by name. The grain tiles are added to the document once.
 fn drawing_resources(doc: &mut Document) -> Vec<(&'static str, Dictionary)> {
     let mut patterns = Dictionary::new();
-    for (i, cover) in [0.3, 0.5, 0.72].into_iter().enumerate() {
+    for (i, cover) in GRAIN_COVER.into_iter().enumerate() {
         let id = doc.add_object(grain_pattern(cover, 0x9E37_79B9_7F4A_7C15 ^ ((i as u64 + 1) * 7919)));
         patterns.set(format!("RmG{i}"), Object::Reference(id));
     }
@@ -1224,7 +1258,7 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
             };
             let cap = if t == Tool::Shader { "round" } else { "butt" };
             s.push_str(&format!(
-                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\" style=\"mix-blend-mode:multiply\"/>\n",
+                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\" style=\"mix-blend-mode:darken\"/>\n",
                 path(&line.points),
                 hex(pen_rgb(line, true)),
                 mean.max(20.0)
@@ -1237,13 +1271,8 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
         while from < line.points.len() {
             let to = from.saturating_add(step).saturating_add(1).min(line.points.len());
             let ink = paint(t, line, &line.points[from], tilted, base);
-            // graphite is drawn as a lighter solid line, by how dense its grain is
-            let opacity = match ink.grain {
-                Some(0) => 0.45,
-                Some(1) => 0.7,
-                Some(_) => 0.9,
-                None => 1.0,
-            };
+            // graphite is drawn as a lighter solid line, as dark as its grain is dense
+            let opacity = ink.grain.map_or(1.0, |g| GRAIN_COVER[g]);
             s.push_str(&format!(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}/>\n",
                 path(&line.points[from..to]),
