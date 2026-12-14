@@ -6,7 +6,8 @@
 //! - [`document`]: `.metadata` and `.content` as JSON that keeps the fields it does not know.
 //! - [`upload`] and [`download`]: the files of a new document, and `.rmdoc` archives.
 //! - [`lines`] and [`export`]: `.rm` pages of versions 3, 5 and 6, and the PDF with what was drawn, with the
-//!   [`fonts`] typed text is set in and the page [`templates`] drawn under notebook pages.
+//!   [`fonts`] typed text is set in and the page [`templates`] drawn under notebook pages. [`lines::set_markdown`]
+//!   writes the typed text of a page from Markdown.
 //! - [`ink`]: the strokes of a page read out, moved between the forms of a document, and written into a layer.
 //! - [`filetree`]: folders, paths and patterns over the mirrored library.
 //!

@@ -18,15 +18,12 @@
 //! 3.29 writes.
 
 use crate::error::{Error, Result};
-use crate::lines::v6::{self, Reader};
+use crate::lines::blocks::{Block, File, HEADER, W};
+use crate::lines::v6::{self, BLOCK_SCENE_TREE, Reader};
 use crate::lines::{self, Id, Point};
 use uuid::Uuid;
 
-const HEADER: &[u8] = b"reMarkable .lines file, version=6";
-const BLOCK_SCENE_TREE: u8 = 0x01;
 const ITEM_LINE_VERSION: [u8; 4] = [0, 2, 2, v6::BLOCK_LINE_ITEM];
-/// Ids above this are the anchors of typed text, not counters.
-const ANCHOR_LIMIT: u64 = 0xFFFF_FFFF_0000;
 
 /// One stroke, in the page's units (x from the middle of the page, y down from its top).
 #[derive(Debug, Clone, PartialEq)]
@@ -161,200 +158,6 @@ pub fn svg(page: &[u8], frame: Frame) -> Result<String> {
 
 // ---------------------------------------------------------------- writing
 
-/// One block of a page, kept as read.
-struct Block {
-    /// unknown byte, minimum version, current version, block type
-    head: [u8; 4],
-    body: Vec<u8>,
-}
-
-struct File {
-    header: Vec<u8>,
-    blocks: Vec<Block>,
-}
-
-impl File {
-    fn parse(data: &[u8]) -> Result<File> {
-        if lines::version(data) != Some(6) || data.len() < v6::HEADER_LEN {
-            return Err(Error::Invalid("strokes are written into .rm pages of version 6".into()));
-        }
-        let mut r = Reader { d: data, p: v6::HEADER_LEN };
-        let mut blocks = Vec::new();
-        while r.remaining() >= 8 {
-            let len = r.u32()? as usize;
-            let head: [u8; 4] = r.take(4)?.try_into().expect("four bytes");
-            blocks.push(Block { head, body: r.take(len)?.to_vec() });
-        }
-        if r.remaining() != 0 {
-            return Err(Error::Format("the page ends inside a block".into()));
-        }
-        Ok(File { header: data[..v6::HEADER_LEN].to_vec(), blocks })
-    }
-
-    fn bytes(&self) -> Vec<u8> {
-        let mut out = self.header.clone();
-        for b in &self.blocks {
-            out.extend((b.body.len() as u32).to_le_bytes());
-            out.extend(b.head);
-            out.extend(&b.body);
-        }
-        out
-    }
-
-    /// Puts `block` after the last block of one of `kinds`, else at the end.
-    fn insert_after(&mut self, kinds: &[u8], block: Block) -> usize {
-        let at =
-            self.blocks.iter().rposition(|b| kinds.contains(&b.head[3])).map(|i| i + 1).unwrap_or(self.blocks.len());
-        self.blocks.insert(at, block);
-        at
-    }
-
-    /// The authors of the page: (number, uuid as stored).
-    fn authors(&self) -> Result<Vec<(u16, [u8; 16])>> {
-        let Some(b) = self.blocks.iter().find(|b| b.head[3] == v6::BLOCK_AUTHOR_IDS) else { return Ok(Vec::new()) };
-        let mut r = Reader { d: &b.body, p: 0 };
-        let n = r.varuint()?;
-        let mut out = Vec::new();
-        for _ in 0..n.min(1024) {
-            let mut s = r.subblock(0)?;
-            if s.varuint()? != 16 {
-                return Err(Error::Format("an author id of the page is not a uuid".into()));
-            }
-            let id: [u8; 16] = s.take(16)?.try_into().expect("sixteen bytes");
-            out.push((s.u16()?, id));
-        }
-        Ok(out)
-    }
-
-    /// The number `author` writes as on this page, added to the page's authors when it is not one yet.
-    fn author_number(&mut self, author: Uuid) -> Result<u8> {
-        let mut authors = self.authors()?;
-        let raw = *author.as_bytes();
-        if let Some((n, _)) = authors.iter().find(|(_, u)| *u == raw) {
-            return u8::try_from(*n).map_err(|_| Error::Format("an author number of the page is too large".into()));
-        }
-        // above every author the page lists and every author number its ids use
-        let mut used = 0u8;
-        for b in &self.blocks {
-            scan_ids(&b.body, 0, &mut 0, &mut used);
-        }
-        let n = authors.iter().map(|a| a.0).max().unwrap_or(0).max(used as u16) + 1;
-        if n > 255 {
-            return Err(Error::Invalid("the page has too many authors".into()));
-        }
-        authors.push((n, raw));
-        let mut w = W::default();
-        w.varuint(authors.len() as u64);
-        for (n, id) in &authors {
-            w.sub(0, |w| {
-                w.varuint(16);
-                w.d.extend(id);
-                w.d.extend(n.to_le_bytes());
-            });
-        }
-        match self.blocks.iter_mut().find(|b| b.head[3] == v6::BLOCK_AUTHOR_IDS) {
-            Some(b) => b.body = w.d,
-            None => self.blocks.insert(0, Block { head: [0, 1, 1, v6::BLOCK_AUTHOR_IDS], body: w.d }),
-        }
-        Ok(n as u8)
-    }
-
-    /// The largest id counter on the page, the characters of typed text included.
-    fn clock(&self) -> u64 {
-        let mut best = 0;
-        for b in &self.blocks {
-            if b.head[3] == v6::BLOCK_ROOT_TEXT
-                && let Ok(t) = v6::root_text(Reader { d: &b.body, p: 0 })
-            {
-                best = t.chars.iter().map(|c| c.0.1).filter(|c| *c < ANCHOR_LIMIT).fold(best, u64::max);
-            }
-            scan_ids(&b.body, 0, &mut best, &mut 0);
-        }
-        best
-    }
-}
-
-/// Ids in tagged values, two levels of sub-blocks deep: the largest counter and the largest author number.
-fn scan_ids(d: &[u8], depth: u8, best: &mut u64, author: &mut u8) {
-    let mut r = Reader { d, p: 0 };
-    while r.remaining() > 0 {
-        let Ok(tag) = r.varuint() else { return };
-        let ok = match (tag & 0xF) as u8 {
-            v6::TAG_ID => r.raw_id().map(|id| {
-                if id.1 < ANCHOR_LIMIT {
-                    *best = (*best).max(id.1);
-                    *author = (*author).max(id.0);
-                }
-            }),
-            v6::TAG_LENGTH4 => r.u32().and_then(|n| r.take(n as usize)).map(|inner| {
-                if depth < 2 {
-                    scan_ids(inner, depth + 1, best, author);
-                }
-            }),
-            typ => r.skip(typ),
-        };
-        if ok.is_err() {
-            return;
-        }
-    }
-}
-
-/// Writes tagged values.
-#[derive(Default)]
-struct W {
-    d: Vec<u8>,
-}
-
-impl W {
-    fn varuint(&mut self, mut v: u64) {
-        loop {
-            let b = (v & 0x7F) as u8;
-            v >>= 7;
-            if v == 0 {
-                self.d.push(b);
-                return;
-            }
-            self.d.push(b | 0x80);
-        }
-    }
-    fn tag(&mut self, index: u64, typ: u8) {
-        self.varuint(index << 4 | typ as u64);
-    }
-    fn id(&mut self, index: u64, id: Id) {
-        self.tag(index, v6::TAG_ID);
-        self.d.push(id.0);
-        self.varuint(id.1);
-    }
-    fn byte(&mut self, index: u64, v: u8) {
-        self.tag(index, v6::TAG_BYTE1);
-        self.d.push(v);
-    }
-    fn int(&mut self, index: u64, v: u32) {
-        self.tag(index, v6::TAG_BYTE4);
-        self.d.extend(v.to_le_bytes());
-    }
-    fn float(&mut self, index: u64, v: f32) {
-        self.tag(index, v6::TAG_BYTE4);
-        self.d.extend(v.to_le_bytes());
-    }
-    fn double(&mut self, index: u64, v: f64) {
-        self.tag(index, v6::TAG_BYTE8);
-        self.d.extend(v.to_le_bytes());
-    }
-    fn sub(&mut self, index: u64, f: impl FnOnce(&mut W)) {
-        let mut inner = W::default();
-        f(&mut inner);
-        self.tag(index, v6::TAG_LENGTH4);
-        self.d.extend((inner.d.len() as u32).to_le_bytes());
-        self.d.extend(inner.d);
-    }
-    fn string(&mut self, s: &str) {
-        self.varuint(s.len() as u64);
-        self.d.push(s.is_ascii() as u8);
-        self.d.extend(s.as_bytes());
-    }
-}
-
 /// An item of a CRDT sequence: (its block, its place, whether it has a value).
 struct Placed {
     block: usize,
@@ -366,7 +169,7 @@ struct Placed {
 fn items(f: &File) -> Vec<Placed> {
     let mut out = Vec::new();
     for (i, b) in f.blocks.iter().enumerate() {
-        if ![v6::BLOCK_GROUP_ITEM, v6::BLOCK_LINE_ITEM, v6::BLOCK_GLYPH_ITEM].contains(&b.head[3]) {
+        if ![v6::BLOCK_GROUP_ITEM, v6::BLOCK_LINE_ITEM, v6::BLOCK_GLYPH_ITEM].contains(&b.kind()) {
             continue;
         }
         let mut r = Reader { d: &b.body, p: 0 };
@@ -391,7 +194,7 @@ fn last_in(items: &[Placed], group: Id) -> Id {
 fn labels(f: &File) -> std::collections::HashMap<Id, String> {
     f.blocks
         .iter()
-        .filter(|b| b.head[3] == v6::BLOCK_TREE_NODE)
+        .filter(|b| b.kind() == v6::BLOCK_TREE_NODE)
         .filter_map(|b| v6::tree_node(Reader { d: &b.body, p: 0 }).ok())
         .map(|(id, n)| (id, n.label))
         .collect()
@@ -528,13 +331,13 @@ pub fn blank_page(paper_w: u32, paper_h: u32, author: Uuid) -> Vec<u8> {
         });
     });
     // migration info
-    block([0, 1, 1, 0x00], &|w| {
+    block([0, 1, 1, v6::BLOCK_MIGRATION], &|w| {
         w.id(1, (1, 1));
         w.byte(2, 1);
         w.byte(3, 0);
     });
     // page info: opened once
-    block([0, 0, 1, 0x0A], &|w| {
+    block([0, 0, 1, v6::BLOCK_PAGE_INFO], &|w| {
         w.int(1, 1);
         for i in 2..=5 {
             w.int(i, 0);

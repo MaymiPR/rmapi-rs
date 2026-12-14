@@ -42,8 +42,19 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   of a PDF page and of a notebook page (`ink::Frame`, `ink::Stroke::transformed`), writes them into a layer of a
   page the tablet keeps editing (`ink::write_strokes`, `ink::blank_page`), and draws a page's ink as SVG
   (`ink::svg`).
+- The library writes the typed text of a v6 page from Markdown (`lines::set_markdown`, `lines::page_with_markdown`)
+  the way the tablet edits it: characters that stay keep their ids, removed ones stay as tombstones, new ones come
+  from an author of their own, and check boxes follow the tablet's rules. Every other block of the page stays byte
+  for byte. `lines::text_items`, `lines::delete_text_items` and `lines::clock` say who wrote which text and take it
+  out again.
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
+
+### Improved
+
+- A write that leaves the library as it was writes no new root, so the server keeps its generation and no tablet
+  is told to sync.
+- The release binaries are built with link-time optimization and without debug symbols.
 
 ### Fixed
 

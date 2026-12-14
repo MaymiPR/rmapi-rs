@@ -19,12 +19,15 @@ fn bad(what: String) -> Error {
 }
 
 pub(crate) const HEADER_LEN: usize = 43;
+pub(crate) const BLOCK_MIGRATION: u8 = 0x00;
+pub(crate) const BLOCK_SCENE_TREE: u8 = 0x01;
 pub(crate) const BLOCK_TREE_NODE: u8 = 0x02;
 pub(crate) const BLOCK_GLYPH_ITEM: u8 = 0x03;
 pub(crate) const BLOCK_GROUP_ITEM: u8 = 0x04;
 pub(crate) const BLOCK_LINE_ITEM: u8 = 0x05;
 pub(crate) const BLOCK_ROOT_TEXT: u8 = 0x07;
 pub(crate) const BLOCK_AUTHOR_IDS: u8 = 0x09;
+pub(crate) const BLOCK_PAGE_INFO: u8 = 0x0A;
 pub(crate) const BLOCK_SCENE_INFO: u8 = 0x0D;
 const ITEM_GLYPH: u8 = 0x01;
 pub(crate) const ITEM_GROUP: u8 = 0x02;
@@ -917,7 +920,7 @@ fn page_text(data: &[u8]) -> Result<Option<RootText>> {
 type Span = (String, bool, bool);
 
 /// A run of text in Markdown: `**bold**`, `*italic*`, `***both***`, with the marks inside its outer spaces.
-fn span_md(text: &str, bold: bool, italic: bool) -> String {
+pub(crate) fn span_md(text: &str, bold: bool, italic: bool) -> String {
     let core = text.trim();
     if core.is_empty() {
         return text.to_string();
