@@ -806,3 +806,40 @@ fn ballpoints_are_as_light_on_screen_as_the_tablet_shows_them() {
     };
     assert_eq!(ops(line(0.35)), ops(line(0.9)));
 }
+
+/// A paintbrush and a marker of software 3 as the tablet's screen shows them: the brush inks by pressure and
+/// thins and lightens when moved fast, the marker covers its stored width and lightens when fast; the PDF keeps the
+/// widths the tablet's own export draws.
+#[test]
+fn brushes_and_markers_are_as_the_tablets_screen_shows_them() {
+    let pt = |pressure: f32, speed: f32| Point { x: 0.0, y: 0.0, speed, width: 10.0, tilt: 0.0, pressure };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    assert!(near(screen_ink(12, &pt(0.35, 4.0)), 0.5) && near(screen_ink(12, &pt(0.8, 4.0)), 1.0));
+    assert!(near(screen_ink(12, &pt(1.0, 17.5)), (255.0 - 67.5) / 255.0));
+    assert!(near(screen_ink(12, &pt(1.0, 40.0)), 120.0 / 255.0));
+    assert_eq!((screen_width(12, &pt(0.2, 4.0)), screen_width(12, &pt(1.0, 60.0))), (Some(1.0), Some(0.7)));
+    assert!(near(screen_width(12, &pt(1.0, 27.5)).unwrap(), 0.85));
+    assert!(near(screen_ink(16, &pt(0.5, 2.0)), 1.0) && near(screen_ink(16, &pt(0.5, 51.5)), 0.8));
+    assert!(near(screen_ink(16, &pt(0.5, 200.0)), 0.6));
+    assert_eq!(screen_width(16, &pt(0.5, 4.0)), Some(1.0));
+    // software 2: a light stipple when slow and not pressed hard, solid otherwise
+    assert!(near(screen_ink(3, &pt(0.5, 4.0)), STIPPLE) && near(screen_ink(3, &pt(0.95, 4.0)), 1.0));
+    assert!(near(screen_ink(3, &pt(0.5, 20.0)), 1.0) && screen_width(3, &pt(0.5, 4.0)) == Some(1.0));
+    let line = |brush: i32, pressure: f32| Line {
+        brush,
+        color: 0,
+        rgb: None,
+        alpha: None,
+        id: None,
+        scale: 2.0,
+        points: (0..4).map(|i| Point { x: i as f32 * 10.0, ..pt(pressure, 4.0) }).collect(),
+    };
+    // on screen: a light brush stroke is a lighter line at full width, not graphite specks; a marker its full width
+    let brush = svg_lines(&[line(12, 0.35)], false, true);
+    assert!(brush.contains("stroke-width=\"10.00\"") && brush.contains("stroke-opacity=\"0.5\""), "{brush}");
+    assert!(svg_lines(&[line(16, 0.5)], false, true).contains("stroke-width=\"10.00\""));
+    // in the PDF: the widths of the tablet's own export (0.75 of the stored width for a marker)
+    let page = Page { version: 6, lines: vec![line(16, 0.5)], ..Default::default() };
+    let ops = draw_ops(&page, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free());
+    assert!(ops.contains(&format!("{:.2} w", 7.5 / crate::ink::UNITS_PER_POINT)), "{ops}");
+}
