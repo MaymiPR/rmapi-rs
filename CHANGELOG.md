@@ -63,6 +63,7 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   width, lighter as it is pressed lightly and thinner and lighter when moved fast, instead of graphite specks; a
   marker at its full stored width, a software 3 one lighter when moved fast, a software 2 one with its light
   stipple. The PDF export keeps the widths of the tablet's export.
+- `ink::svg` draws a software 3 shader a fifth lighter when moved fast, as the tablet's screen does.
 - `geta`: typed text is set in IBM Plex Sans and Noto Serif, chosen by measuring the tablet's own PDF export: Plex
   Sans has the tablet's x-height and cap height at its sizes, second subheadings are Medium as on the tablet, and
   titles have the tablet's taller lowercase. Letters these fonts lack come from Noto Sans.

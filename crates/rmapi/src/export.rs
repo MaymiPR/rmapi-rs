@@ -570,6 +570,7 @@ fn follow(at: &[(f64, f64)], x: f64) -> f64 {
 /// - The marker (16) inks fully below speed 3 and loses up to two fifths of it by speed 100. The marker of software 2
 ///   (3) drops about 8% of the band through its stipple mask when moved slowly (speed 10 at most) and pressed below
 ///   0.9.
+/// - The shader (23) shades fully below speed 2 and loses a fifth of it from speed 10.
 fn screen_ink(brush: i32, p: &Point) -> f64 {
     let (pressure, speed) = (p.pressure.clamp(0.0, 1.0) as f64, p.speed.max(0.0) as f64);
     match brush {
@@ -578,6 +579,7 @@ fn screen_ink(brush: i32, p: &Point) -> f64 {
             touch * (255.0 - 135.0 * smooth((speed - 5.0) / 25.0)) / 255.0
         }
         16 => 1.0 - 0.4 * smooth((speed - 3.0) / 97.0),
+        23 => 1.0 - 0.2 * smooth((speed - 2.0) / 8.0),
         15 => {
             let touch = if pressure <= 0.7 { 0.5 + 0.5 * smooth(pressure / 0.7) } else { 1.0 };
             let pace = (255.0 - 50.0 * smooth((speed - 5.0) / 25.0)) / 255.0;
@@ -1425,11 +1427,18 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
         }
         if matches!(t, Tool::Highlighter | Tool::Shader) {
             let mean = line.points.iter().map(|p| p.width as f64).sum::<f64>() / line.points.len() as f64;
-            let opacity = match (t, line.rgb.and(line.alpha)) {
-                (Tool::Shader, Some(a)) => a as f64 / 255.0,
-                (Tool::Shader, None) => 0.25,
-                _ => 1.0,
+            // a shader is one path, so its shading follows the stroke's mean speed
+            let pace = if tilted || !screen || t != Tool::Shader {
+                1.0
+            } else {
+                line.points.iter().map(|p| screen_ink(line.brush, p)).sum::<f64>() / line.points.len() as f64
             };
+            let opacity = pace
+                * match (t, line.rgb.and(line.alpha)) {
+                    (Tool::Shader, Some(a)) => a as f64 / 255.0,
+                    (Tool::Shader, None) => 0.25,
+                    _ => 1.0,
+                };
             let cap = if t == Tool::Shader { "round" } else { "butt" };
             s.push_str(&format!(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\" style=\"mix-blend-mode:darken\"/>\n",

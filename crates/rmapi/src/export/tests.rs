@@ -843,3 +843,22 @@ fn brushes_and_markers_are_as_the_tablets_screen_shows_them() {
     let ops = draw_ops(&page, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free());
     assert!(ops.contains(&format!("{:.2} w", 7.5 / crate::ink::UNITS_PER_POINT)), "{ops}");
 }
+
+/// A shader of software 3 shades fully when moved slowly and a fifth less when fast, on the tablet's screen.
+#[test]
+fn shaders_lighten_when_fast_on_screen() {
+    let line = |speed: f32| Line {
+        brush: 23,
+        color: 9,
+        rgb: Some([0, 0, 0]),
+        alpha: Some(255),
+        id: None,
+        scale: 2.0,
+        points: (0..4)
+            .map(|i| Point { x: i as f32 * 10.0, y: 0.0, speed, width: 30.0, tilt: 0.0, pressure: 0.5 })
+            .collect(),
+    };
+    assert!(svg_lines(&[line(1.0)], false, true).contains("stroke-opacity=\"1.00\""));
+    assert!(svg_lines(&[line(6.0)], false, true).contains("stroke-opacity=\"0.90\""));
+    assert!(svg_lines(&[line(40.0)], false, true).contains("stroke-opacity=\"0.80\""));
+}
