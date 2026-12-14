@@ -358,31 +358,59 @@ impl Map {
 
 type Rgb = (f64, f64, f64);
 
-/// The yellow of the highlighter, the colour a highlight with no colour of its own is drawn in.
-const HIGHLIGHT_YELLOW: [u8; 3] = [251, 247, 25];
+/// The tablet's palette, by colour id, as ARGB (software 3.29). Id 8 is black at a quarter strength, which
+/// highlighters lay over the page instead of darkening it ([`lays_over`]); id 9 stands for the colour a stroke stores
+/// with it.
+const PALETTE: [u32; 17] = [
+    0xFF00_0000,
+    0xFF90_9090,
+    0xFFFF_FFFF,
+    0xFFFF_ED75,
+    0xFFAC_FF85,
+    0xFFF2_9EFF,
+    0xFF30_4AE0,
+    0xFFC2_3132,
+    0x4000_0000,
+    0xFF00_0000,
+    0xFF91_DA71,
+    0xFF74_D2E8,
+    0xFFC0_7FD2,
+    0xFFFA_E719,
+    0xFFBE_EAFE,
+    0xFFFF_C38C,
+    0xFFC7_C7C6,
+];
 
-/// The colour a stroke is drawn in: the stored one (the colour tablets store it with every highlight, whose colour
-/// id is then 9 for all of them), or the tablet's palette.
+/// The colour id a highlighter is drawn in when it has none (0) or one the palette does not hold: the
+/// highlighter's yellow.
+const HIGHLIGHT_DEFAULT: usize = 3;
+
+/// The colour a stroke is drawn in: the one stored with it (colour id 9, which tablets use for every highlight),
+/// else the tablet's palette. A highlighter of colour 0 is yellow, as on the tablet. A colour id beyond the palette
+/// is black, as on the tablet, except for a highlighter, which stays yellow instead of hiding the page. Black at a
+/// quarter strength (8) is, on a pen that writes, the grey it leaves on white.
 fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
-    let c = match (line.rgb, line.color) {
-        (Some(c), _) => c,
-        (_, 0 | 3 | 9 | 13) if highlighter => HIGHLIGHT_YELLOW,
-        // the colours as a Paper Pro Move shows them, read off a screenshot of its screen (software 3.29.1)
-        (_, 1 | 8) => [144, 144, 144],
-        (_, 2) => [255, 255, 255],
-        (_, 3 | 13) => [255, 255, 0],
-        (_, 4 | 10) => [0, 255, 0],
-        (_, 5) => [255, 192, 203],
-        // blue as the tablet's own PDF export draws it (its screen shows 0, 0, 255)
-        (_, 6) => [48, 74, 224],
-        (_, 7) => [255, 0, 0],
-        (_, 11) => [0, 255, 255],
-        (_, 12) => [255, 0, 255],
-        // a colour this palette does not know: a highlight stays a highlight instead of turning grey
-        _ if highlighter => HIGHLIGHT_YELLOW,
-        _ => [0, 0, 0],
+    let id = line.color.max(0) as usize;
+    let argb = match line.rgb {
+        Some([r, g, b]) => return (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0),
+        None if highlighter && (id == 0 || id == 9 || id >= PALETTE.len()) => PALETTE[HIGHLIGHT_DEFAULT],
+        None if id >= PALETTE.len() => PALETTE[0],
+        None => PALETTE[id],
     };
-    (c[0] as f64 / 255.0, c[1] as f64 / 255.0, c[2] as f64 / 255.0)
+    let a = (argb >> 24) as f64 / 255.0;
+    let c = |shift: u32| ((argb >> shift) & 0xff) as f64 / 255.0;
+    if highlighter && lays_over(line) {
+        return (c(16), c(8), c(0));
+    }
+    // a colour of less than full strength, as it shows on white
+    let on_white = |v: f64| v * a + (1.0 - a);
+    (on_white(c(16)), on_white(c(8)), on_white(c(0)))
+}
+
+/// Whether a highlighter's colour is laid over the page at its own strength (the palette's black at a quarter, id 8),
+/// as the tablet draws it, instead of darkening the page.
+fn lays_over(line: &Line) -> bool {
+    line.rgb.is_none() && line.color == 8
 }
 
 /// Mixes a colour towards white: `ink` 1 keeps it, 0 leaves `least` of it.
@@ -642,6 +670,7 @@ fn stroke_ops(line: &Line, m: &Map, tilted: bool, s: &mut String) {
         let (gs, cap) = match (t, line.rgb.and(line.alpha)) {
             (Tool::Shader, Some(a)) => (format!("RmA{}", ((a as f64 / 255.0 * 16.0).round() as u8).clamp(1, 16)), 1),
             (Tool::Shader, None) => ("RmShade".to_string(), 1),
+            _ if lays_over(line) => ("RmOver".to_string(), 0),
             _ => ("RmHighlight".to_string(), 0),
         };
         s.push_str(&format!("/{gs} gs {cap} J {r:.3} {g:.3} {b:.3} RG {:.2} w\n", mean.max(20.0) * scale));
@@ -718,7 +747,8 @@ fn draw_ops(page: &Page, m: &Map, fonts: &Fonts) -> String {
     for r in &page.rects {
         let line = Line { brush: 5, color: r.color, rgb: r.rgb, alpha: None, id: None, scale: 0.0, points: vec![] };
         let (cr, cg, cb) = pen_rgb(&line, true);
-        s.push_str(&format!("/RmHighlight gs {cr:.3} {cg:.3} {cb:.3} rg\n"));
+        let gs = if lays_over(&line) { "RmOver" } else { "RmHighlight" };
+        s.push_str(&format!("/{gs} gs {cr:.3} {cg:.3} {cb:.3} rg\n"));
         let corners = [(r.x, r.y), (r.x + r.w, r.y), (r.x + r.w, r.y + r.h), (r.x, r.y + r.h)];
         for (i, (x, y)) in corners.iter().enumerate() {
             let (x, y) = m.at(*x as f64, *y as f64);
@@ -991,6 +1021,8 @@ fn ext_gstates() -> Dictionary {
         // highlight shows its colour at full strength on white, and the text under it stays as dark as it was
         "RmHighlight" => dictionary! { "Type" => "ExtGState", "CA" => 1.0, "ca" => 1.0, "BM" => "Darken" },
         "RmShade" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25, "BM" => "Darken" },
+        // the palette's black at a quarter, which a highlighter lays over the page
+        "RmOver" => dictionary! { "Type" => "ExtGState", "CA" => 0.25, "ca" => 0.25 },
     };
     // opacities in sixteenths, for shaders that store their own
     for k in 1..=16 {
@@ -1433,18 +1465,21 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
             } else {
                 line.points.iter().map(|p| screen_ink(line.brush, p)).sum::<f64>() / line.points.len() as f64
             };
+            let over = t == Tool::Highlighter && lays_over(line);
             let opacity = pace
                 * match (t, line.rgb.and(line.alpha)) {
                     (Tool::Shader, Some(a)) => a as f64 / 255.0,
                     (Tool::Shader, None) => 0.25,
+                    _ if over => (PALETTE[8] >> 24) as f64 / 255.0,
                     _ => 1.0,
                 };
             let cap = if t == Tool::Shader { "round" } else { "butt" };
             s.push_str(&format!(
-                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\" style=\"mix-blend-mode:darken\"/>\n",
+                "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.1}\" stroke-linecap=\"{cap}\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.2}\"{}/>\n",
                 path(&line.points),
                 hex(pen_rgb(line, true)),
-                mean.max(20.0)
+                mean.max(20.0),
+                if over { "" } else { " style=\"mix-blend-mode:darken\"" }
             ));
             continue;
         }

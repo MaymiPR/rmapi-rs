@@ -64,6 +64,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   marker at its full stored width, a software 3 one lighter when moved fast, a software 2 one with its light
   stipple. The PDF export keeps the widths of the tablet's export.
 - `ink::svg` draws a software 3 shader a fifth lighter when moved fast, as the tablet's screen does.
+- `geta` and `ink::svg` draw colours from the tablet's own palette: red, green, pink, cyan, purple and the yellows
+  as the tablet holds them, and the pale blue, orange and light grey of ids 14 to 16, which were black. A
+  highlighter without a colour is the tablet's light yellow, and one in its quarter-strength black is laid over the
+  page instead of darkening it, as on the tablet.
 - `geta`: typed text is set in IBM Plex Sans and Noto Serif, chosen by measuring the tablet's own PDF export: Plex
   Sans has the tablet's x-height and cap height at its sizes, second subheadings are Medium as on the tablet, and
   titles have the tablet's taller lowercase. Letters these fonts lack come from Noto Sans.
