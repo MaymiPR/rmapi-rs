@@ -318,7 +318,7 @@ fn tools_have_their_character() {
             points: (0..12).map(|i| pt(i as f32 * 10.0, i as f32 / 12.0)).collect(),
         };
         let mut s = String::new();
-        stroke_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), &mut s);
+        stroke_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), false, &mut s);
         s
     };
     let widths = |s: &str| {
@@ -354,7 +354,7 @@ fn tools_have_their_character() {
         scale: 2.0,
         points: (0..3).map(|i| pt(i as f32 * 10.0, 0.5)).collect(),
     };
-    stroke_ops(&shade, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), &mut s);
+    stroke_ops(&shade, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), false, &mut s);
     assert!(s.contains("/RmA8 gs"), "{s}");
     assert!(ext_gstates().get(b"RmA8").is_ok());
     // a calligraphy pen is as wide as the tablet stores it, whatever the pressure
@@ -440,6 +440,47 @@ fn sheets_follow_the_tablet_the_page_was_written_on() {
 }
 
 #[test]
+fn v6_directions_are_not_tilts() {
+    // the same pencil and paintbrush strokes drawn in two directions: in a v6 file the stored angle is the
+    // direction, so the width must not change with it; in a v5 file it is the tilt of the pen
+    let stroke = |brush: i32, angle: f32, tilted: bool| {
+        let pt = |i: i32| Point { x: i as f32 * 10.0, y: 100.0, width: 6.0, pressure: 0.5, tilt: angle, speed: 0.0 };
+        let line =
+            Line { brush, color: 0, rgb: None, alpha: None, id: None, scale: 2.0, points: (0..6).map(pt).collect() };
+        let mut s = String::new();
+        stroke_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), tilted, &mut s);
+        s.lines().filter(|l| l.ends_with(" w")).map(str::to_string).collect::<Vec<_>>()
+    };
+    for brush in [12, 14] {
+        assert_eq!(stroke(brush, 0.1, false), stroke(brush, 6.0, false), "brush {brush}");
+        assert_ne!(stroke(brush, 0.1, true), stroke(brush, 1.2, true), "brush {brush}");
+    }
+    // a pencil drawn leftwards (angle near a whole turn) used to be narrowed to nothing
+    assert!(stroke(14, 6.0, false).iter().all(|l| !l.ends_with(" 0.25 w")), "{:?}", stroke(14, 6.0, false));
+}
+
+#[test]
+fn highlights_lie_under_the_text_in_their_colour() {
+    let hl = |color: i32, rgb: Option<[u8; 3]>| {
+        let pts = (0..3).map(|i| Point { x: i as f32 * 10.0, y: 100.0, width: 30.0, ..Default::default() });
+        let line = Line { brush: 18, color, rgb, alpha: Some(255), id: None, scale: 1.0, points: pts.collect() };
+        let mut s = String::new();
+        stroke_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), false, &mut s);
+        s
+    };
+    // the stored colour wins; a colour id the palette does not know stays yellow, not grey
+    assert!(hl(9, Some([255, 195, 140])).contains("1.000 0.765 0.549 RG"), "{}", hl(9, Some([255, 195, 140])));
+    for id in [0, 3, 9, 13, 14, 20] {
+        assert!(hl(id, None).contains("0.984 0.969 0.098 RG"), "colour {id}: {}", hl(id, None));
+    }
+    let g = ext_gstates();
+    for key in [b"RmHighlight".as_slice(), b"RmShade", b"RmA8"] {
+        let d = g.get(key).unwrap().as_dict().unwrap();
+        assert_eq!(d.get(b"BM").unwrap().as_name().unwrap(), b"Multiply");
+    }
+}
+
+#[test]
 fn taps_are_dots_every_viewer_draws() {
     let tap = Line {
         brush: 17,
@@ -451,7 +492,7 @@ fn taps_are_dots_every_viewer_draws() {
         points: vec![Point { x: 100.0, y: 100.0, width: 8.0, ..Default::default() }],
     };
     let mut s = String::new();
-    stroke_ops(&tap, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), &mut s);
+    stroke_ops(&tap, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), false, &mut s);
     assert!(s.contains(" c\n") && s.trim_end().ends_with('f') && !s.contains("S\n"), "{s}");
 }
 
