@@ -85,6 +85,7 @@ library has no HTTP client, and a program brings its own store by implementing `
 | `upload` | the files of a new document or folder, `.rmdoc` archives |
 | `download` | `.rmdoc` archives and safe local file names |
 | `lines` | `.rm` pages of versions 3, 5 and 6, typed text laid out as the tablet does |
+| `lines::text` | the typed text of a v6 page changed to match Markdown, as the tablet changes it |
 | `export` | the PDF `geta` writes |
 | `ink` | strokes of a v6 page read out, moved between page frames, written into a layer, drawn as SVG |
 | `fonts` | the fonts typed text is set in, from `crates/rmapi/assets/fonts` (SIL Open Font License) |
