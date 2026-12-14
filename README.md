@@ -167,17 +167,22 @@ Fixed so far:
   strokes anchored to typed text where the text is, the typed text itself, and highlights; a stroke in the margin
   enlarges the page instead of being cut off ([ddvk/rmapi#83](https://github.com/ddvk/rmapi/issues/83)); and it
   leaves no `.zip` behind.
+- `geta` draws each pen as the tablet does (pressure, tilt, pencil grain), typed text as the tablet lays it out
+  (headings, lists, check boxes, bold and italic, in open fonts of nearly the same widths), notebook pages on sheets
+  the size of the tablet they were written on, and their templates: ruled from the name for lines, grids and dots,
+  or from the tablet's own `.template` files with `--templates <folder>`.
 - `put --tag` tags the new document ([ddvk/rmapi#82](https://github.com/ddvk/rmapi/pull/82)).
 - Failures exit with codes that say what failed, and `-json` covers what the write commands did (see Scripts).
 - `patch` replaces files inside a document, and `get --extract` writes them as plain files.
 
-Known limits of `geta`: typed text is drawn as plain paragraphs in Helvetica (headings, bold and lists are not
-styled, and characters outside Latin-1 show as `?`), templates are not drawn, and EPUB documents are not supported.
+Known limits of `geta`: landscape templates are not drawn, and an EPUB without its PDF is drawn on blank sheets.
+The tablet's templates are not part of this project: copy them from `/usr/share/remarkable/templates` on the
+tablet.
 
 ## As a library
 
 The crate `rmapi` in `crates/rmapi` holds what the command line is built on: index blobs and the mirrored library,
-`.metadata` and `.content`, new documents and `.rmdoc` archives, `.lines` pages and the annotated PDF. Its default
+`.metadata` and `.content`, new documents and `.rmdoc` archives, `.lines` pages and the PDF export. Its default
 `net` feature adds the HTTP client, the config file and sign-in. Without it, a program implements `sync::Remote` over
 its own store and commits through the same tested code:
 

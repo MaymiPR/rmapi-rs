@@ -29,6 +29,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   other programs can use the formats and the sync model with a store of their own. It also builds the files of new
   documents and folders, patches a document (`Tree::patch`), and lists what changed between two copies of the
   library (`sync::diff`).
+- `geta` draws pens as the tablet does, typed text with its headings, lists, check boxes, bold and italic, notebook
+  pages at the size of the tablet they were written on, and their templates; `--templates <folder>` uses the
+  tablet's own `.template` files. The library's `lines` and `export` are the reader and the export rmfakecloud-rs
+  uses (`annotate` is now `export`).
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 

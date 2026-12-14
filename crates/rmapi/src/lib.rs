@@ -5,7 +5,8 @@
 //!   ([`sync::Tree::commit`]) through any store that implements [`sync::Remote`].
 //! - [`document`]: `.metadata` and `.content` as JSON that keeps the fields it does not know.
 //! - [`upload`] and [`download`]: the files of a new document, and `.rmdoc` archives.
-//! - [`lines`] and [`annotate`]: `.rm` pages of versions 3, 5 and 6, and the PDF with the annotations.
+//! - [`lines`] and [`export`]: `.rm` pages of versions 3, 5 and 6, and the PDF with what was drawn, with the
+//!   [`fonts`] typed text is set in and the page [`templates`] drawn under notebook pages.
 //! - [`filetree`]: folders, paths and patterns over the mirrored library.
 //!
 //! The default `net` feature adds the HTTP client (`transport`), the config file (`config`), sign-in and the
@@ -14,19 +15,21 @@
 
 #![warn(missing_docs)]
 
-pub mod annotate;
 #[cfg(feature = "net")]
 pub mod config;
 pub mod document;
 pub mod download;
 pub mod error;
+pub mod export;
 pub mod filetree;
+pub mod fonts;
 pub mod lines;
 #[cfg(feature = "net")]
 pub mod ops;
 #[cfg(feature = "net")]
 pub mod session;
 pub mod sync;
+pub mod templates;
 #[cfg(feature = "net")]
 pub mod token;
 #[cfg(feature = "net")]

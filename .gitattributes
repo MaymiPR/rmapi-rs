@@ -8,3 +8,4 @@
 *.rm binary
 *.rmdoc binary
 *.woff2 binary
+*.ttf binary
