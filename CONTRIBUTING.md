@@ -59,7 +59,6 @@ A change to what rmapi does comes with a test.
 | `tests/` | integration tests, the fake cloud they use, and sample files |
 | `scripts/` | `check.sh` |
 | `.github/` | the workflows, Dependabot's settings, issue forms, pull request template |
-| `annotations/`, `api/`, `archive/`, `auth/`, `cloud/`, `config/`, `encoding/`, `filetree/`, `log/`, `model/`, `shell/`, `transport/`, `util/`, `version/`, `main.go`, `go.mod`, `go.sum` | the Go rmapi v0.0.35, the reference for the port |
 
 ## Where the code is
 
@@ -82,5 +81,4 @@ A change to what rmapi does comes with a test.
 
 ## Deviations from the standard
 
-- The Go sources of ddvk/rmapi stay in the tree, without CI, as the reference for the port until the Rust command
-  line does everything they do; they are then removed in their own pull request.
+None.

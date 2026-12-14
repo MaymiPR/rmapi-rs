@@ -1,9 +1,8 @@
 # CLAUDE.md: instructions for working in rmapi-rs
 
 rmapi-rs is a command-line client for the reMarkable cloud and self-hosted clouds (AGPL-3.0), a Rust port of
-ddvk/rmapi. The library is `src/lib.rs` and its modules, the binary `src/main.rs` and `src/cli/`. The Go sources in
-the other top-level folders are the reference for the port and are never changed. Read
-[CONTRIBUTING.md](CONTRIBUTING.md) first.
+ddvk/rmapi. The library is `src/lib.rs` and its modules, the binary `src/main.rs` and `src/cli/`. The Go rmapi v0.0.35
+it replaces is on the `master` branch and in ddvk/rmapi. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## The check
 
