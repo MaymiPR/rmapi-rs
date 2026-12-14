@@ -139,12 +139,29 @@ pub fn read_strokes(page: &[u8]) -> Result<Vec<Stroke>> {
         .collect())
 }
 
+/// How [`svg_with`] draws the pens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    /// As the tablet's screen shows them: a ballpoint, paintbrush, marker, shader or pencil lighter where its grain
+    /// or its ink thins out with pressure and speed, at the widths the screen draws.
+    #[default]
+    Screen,
+    /// As the tablet's own PDF export draws them, and `geta` does: every pen solid at the widths that export draws,
+    /// pencils as graphite.
+    Pdf,
+}
+
+/// The ink of a v6 page alone, as an SVG image of `frame` (in page units), with the pens as the tablet's screen
+/// shows them: [`svg_with`] with [`Look::Screen`].
+pub fn svg(page: &[u8], frame: Frame) -> Result<String> {
+    svg_with(page, frame, Look::Screen)
+}
+
 /// The ink of a v6 page alone, as an SVG image of `frame` (in page units): for a notebook page its paper
 /// ([`Frame::of_page`]), for a PDF page the page ([`Frame::pdf_page`]), which shows the ink over an empty page of
-/// the PDF page's proportions. Strokes are drawn with the pen models of the PDF export, at the opacity the tablet's
-/// screen gives them by pressure and speed (the tablet's PDF export draws them opaque); typed text and the template
-/// are not drawn.
-pub fn svg(page: &[u8], frame: Frame) -> Result<String> {
+/// the PDF page's proportions. `look` says whether the pens look as on the tablet's screen or as in its PDF export;
+/// typed text and the template are not drawn.
+pub fn svg_with(page: &[u8], frame: Frame, look: Look) -> Result<String> {
     if lines::version(page) != Some(6) {
         return Err(Error::Invalid("the ink of .rm pages of version 6 is drawn as SVG".into()));
     }
@@ -153,7 +170,7 @@ pub fn svg(page: &[u8], frame: Frame) -> Result<String> {
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" width=\"{:.0}\" height=\"{:.0}\">\n",
         frame.x, frame.y, frame.w, frame.h, frame.w, frame.h
     );
-    out.push_str(&crate::export::svg_lines(&p.lines, false));
+    out.push_str(&crate::export::svg_lines(&p.lines, false, look == Look::Screen));
     out.push_str("</svg>\n");
     Ok(out)
 }

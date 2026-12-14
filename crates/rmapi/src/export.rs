@@ -522,29 +522,65 @@ fn smooth(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// How much ink a point of a software 3 stroke leaves on the tablet's screen, 0 to 1. The tablet's own PDF export
-/// draws every pen opaque, so only [`svg_lines`] uses this.
+/// The share of pixels a threshold `t` (0 to 255) lets ink through in the tablet's one-octave grain noise, as
+/// measured over the noise's own table (not pixel data); between the samples it is linear.
+fn noise_cover(t: f64) -> f64 {
+    const AT: [(f64, f64); 12] = [
+        (0.0, 0.0),
+        (25.0, 0.01),
+        (35.0, 0.03),
+        (50.0, 0.06),
+        (75.0, 0.17),
+        (100.0, 0.32),
+        (125.0, 0.49),
+        (150.0, 0.67),
+        (175.0, 0.83),
+        (200.0, 0.94),
+        (225.0, 0.99),
+        (255.0, 1.0),
+    ];
+    follow(&AT, t)
+}
+
+/// The value of the piecewise linear curve through `at` (sorted by x) at `x`, flat beyond its ends.
+fn follow(at: &[(f64, f64)], x: f64) -> f64 {
+    let i = at.iter().position(|(ax, _)| *ax >= x).unwrap_or(at.len());
+    if i == 0 {
+        return at[0].1;
+    }
+    if i == at.len() {
+        return at[at.len() - 1].1;
+    }
+    let ((x0, y0), (x1, y1)) = (at[i - 1], at[i]);
+    y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+}
+
+/// The share of a stroke's band that a point of a software 3 stroke inks on the tablet's screen, 0 to 1. The
+/// tablet's own PDF export draws every pen solid, so only [`svg_lines`] uses this, unless it is asked for the PDF's
+/// look.
 ///
-/// The ballpoint (15) inks fully when pressed from 0.7 and slowly (stored speed below 5), and never less than half
-/// as lightly touched: `0.5 + 0.5 * smooth(p / 0.7)`. Moving fast takes up to a fifth of that away (`205 / 255` from
-/// speed 30).
+/// - The ballpoint (15) has an amount of ink, `a`, from 0 to 255: full when pressed from 0.7 and slowly (stored
+///   speed below 5), never less than half as lightly touched (`0.5 + 0.5 * smooth(p / 0.7)` of it), and up to a
+///   fifth less when moved fast (`205 / 255` of it from speed 30). Its grain lets ink through where the noise is
+///   below `a` ([`noise_cover`]): half the band at the lightest touch, 95% when pressed but fast.
+/// - The ballpoint of software 2 (2, and 24, drawn as it) is solid when pressed from 0.8; below, its stipple mask
+///   drops about 8% of the band.
 fn screen_ink(brush: i32, p: &Point) -> f64 {
     let (pressure, speed) = (p.pressure.clamp(0.0, 1.0) as f64, p.speed.max(0.0) as f64);
     match brush {
         15 => {
             let touch = if pressure <= 0.7 { 0.5 + 0.5 * smooth(pressure / 0.7) } else { 1.0 };
-            let pace = if speed < 5.0 {
-                1.0
-            } else if speed <= 30.0 {
-                (255.0 - 50.0 * smooth((speed - 5.0) / 25.0)) / 255.0
-            } else {
-                205.0 / 255.0
-            };
-            touch * pace
+            let pace = (255.0 - 50.0 * smooth((speed - 5.0) / 25.0)) / 255.0;
+            noise_cover(255.0 * touch * pace)
         }
+        2 | 24 if pressure < 0.8 => STIPPLE,
         _ => 1.0,
     }
 }
+
+/// The share of pixels the stipple mask of the ballpoint and marker of software 2 inks (the mean of its four
+/// variants, 91% to 94%).
+const STIPPLE: f64 = 0.924;
 
 /// Points painted with one setting, per tool: short runs follow pressure and tilt closely.
 fn run_length(t: Tool) -> usize {
@@ -1343,9 +1379,9 @@ pub fn pdf_page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64)>> {
 }
 
 /// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export, and pens as
-/// light as the tablet's screen shows them ([`screen_ink`]). `tilted` says the points store the tilt of the pen (v3
+/// light as the tablet's screen shows them ([`screen_ink`]) when `screen`. `tilted` says the points store the tilt of the pen (v3
 /// and v5 pages), not the direction of the stroke.
-pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
+pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
     let hex = |(r, g, b): Rgb| {
         format!("#{:02x}{:02x}{:02x}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
     };
@@ -1389,7 +1425,7 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
             let ink = paint(t, line, &line.points[from], tilted, base);
             // graphite is drawn as a lighter solid line, as dark as its grain is dense; pens as light as the screen
             // shows them
-            let shown = if tilted { 1.0 } else { screen_ink(line.brush, &line.points[from]) };
+            let shown = if tilted || !screen { 1.0 } else { screen_ink(line.brush, &line.points[from]) };
             let opacity = ((ink.grain.map_or(1.0, |g| GRAIN_COVER[g]) * shown) * 1000.0).round() / 1000.0;
             s.push_str(&format!(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}/>\n",

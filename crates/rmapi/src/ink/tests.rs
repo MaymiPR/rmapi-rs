@@ -124,6 +124,8 @@ fn the_ink_of_a_page_as_svg() {
     assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-410.0 0.0 820.0 1458.0\""), "{svg}");
     assert!(svg.contains("<path d=\"M-50.0 10.0 L50.0 10.0\""), "{svg}");
     assert!(svg.trim_end().ends_with("</svg>"));
+    assert_eq!(svg, svg_with(&out, Frame::of_page(&out), Look::Screen).unwrap());
+    assert!(svg_with(&out, Frame::of_page(&out), Look::Pdf).unwrap().contains("<path d=\"M-50.0 10.0 L50.0 10.0\""));
 }
 
 #[test]
