@@ -75,6 +75,9 @@ pub struct GetaArgs {
     /// a folder of the tablet's .template files, drawn under notebook pages
     #[arg(long, value_name = "DIR")]
     templates: Option<PathBuf>,
+    /// a folder of your own copies of reMarkable Sans and reMarkable Serif Small, to set typed text in
+    #[arg(long, value_name = "DIR")]
+    fonts: Option<PathBuf>,
     source: String,
 }
 
@@ -239,7 +242,9 @@ impl Shell {
             .with_context(|| format!("Failed to download file {}", a.source))?;
         let options = Options { page_numbers: a.p, all_pages: a.a, annotations_only: a.n, paper: None };
         let templates = a.templates.map(Templates::from_dir).unwrap_or_default();
-        let pdf = rmapi::export::render(&Archive::from_files(&files), &templates, &options)
+        let fonts = a.fonts.map(rmapi::fonts::Fonts::from_dir);
+        let fonts = fonts.as_ref().unwrap_or_else(|| rmapi::fonts::Fonts::free());
+        let pdf = rmapi::export::render_with(&Archive::from_files(&files), &templates, fonts, &options)
             .with_context(|| format!("Failed to generate annotations for {}", a.source))?;
         let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
         let dest = dir.join(format!("{}-annotations.pdf", safe_file_name(node.name())));

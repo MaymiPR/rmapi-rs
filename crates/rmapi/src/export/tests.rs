@@ -11,7 +11,7 @@ fn sheet_pdf(template: &str, paper: Paper, page: Page) -> Vec<u8> {
     let mut doc = Document::with_version("1.5");
     let resources = drawing_resources(&mut doc);
     let s = Sheet { template: template.into(), paper, target: None, drawn: Some(page) };
-    let page = new_sheet(&mut doc, &Templates::none(), &s, false, &resources).unwrap();
+    let page = new_sheet(&mut doc, &Templates::none(), Fonts::free(), &s, false, &resources).unwrap();
     finish(doc, vec![page], &Options::default()).unwrap()
 }
 
@@ -263,9 +263,13 @@ fn landscape_pages_turn_the_ink() {
         ..Default::default()
     };
     // portrait: the device's top left is the page's top left
-    assert!(draw_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC)).contains("0.00 594.00 m"));
+    assert!(
+        draw_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free()).contains("0.00 594.00 m")
+    );
     // landscape: the device's top left is the page's top right
-    assert!(draw_ops(&line, &Map::new(0.0, 0.0, 792.0, 612.0, Paper::CLASSIC)).contains("792.00 612.00 m"));
+    assert!(
+        draw_ops(&line, &Map::new(0.0, 0.0, 792.0, 612.0, Paper::CLASSIC), Fonts::free()).contains("792.00 612.00 m")
+    );
 }
 
 fn v6_notebook(fixture: &str, template: &str) -> Archive {
@@ -638,4 +642,19 @@ fn v6_highlights_blend_as_the_tablets_pdf_export_does() {
     // the blue ballpoint: 0.188 0.290 0.878 in the tablet's PDF
     let blue = Line { brush: 15, color: 6, rgb: None, alpha: None, id: None, scale: 2.0, points: vec![] };
     assert_eq!(pen_rgb(&blue, false), (48.0 / 255.0, 74.0 / 255.0, 224.0 / 255.0));
+}
+
+/// `render_with` draws typed text in the owner's fonts (played by a renamed copy of IBM Plex Sans Bold); `render`
+/// keeps the shipped ones.
+#[test]
+fn the_owners_fonts_reach_the_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let bold = std::fs::read(format!("{}/assets/fonts/IBMPlexSans-Bold.ttf", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    std::fs::write(dir.path().join("reMarkableSans-Regular.ttf"), bold).unwrap();
+    let own = crate::fonts::Fonts::from_dir(dir.path());
+    let a = v6_notebook("Bold_Heading_Bullet_Normal", "Blank");
+    let o = Options { all_pages: true, ..Default::default() };
+    let mine = render_with(&a, &Templates::none(), &own, &o).unwrap();
+    assert_ne!(first_page(&mine).0, first_page(&render_pdf(&a).unwrap()).0);
+    assert_eq!(render_with(&a, &Templates::none(), crate::fonts::Fonts::free(), &o).unwrap(), render_pdf(&a).unwrap());
 }

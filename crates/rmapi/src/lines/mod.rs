@@ -12,7 +12,7 @@
 //! read, so a field a newer firmware adds does not break the page.
 
 use crate::error::{Error, Result};
-use crate::fonts::Face;
+use crate::fonts::{Face, Fonts};
 use crate::templates::Shape;
 
 pub(crate) mod blocks;
@@ -140,8 +140,13 @@ pub fn version(data: &[u8]) -> Option<u8> {
 
 /// Reads a `.rm` page of version 3, 5 or 6. A version this reader does not know is an [`Error::Format`].
 pub fn parse(data: &[u8]) -> Result<Page> {
+    parse_with(data, Fonts::free())
+}
+
+/// [`parse`], with typed text laid out in `fonts` (the owner's own reMarkable fonts, see [`Fonts::from_dir`]).
+pub fn parse_with(data: &[u8], fonts: &Fonts) -> Result<Page> {
     match version(data) {
-        Some(6) => v6::parse(data),
+        Some(6) => v6::parse(data, fonts),
         Some(v @ (3 | 5)) => parse_v3(data, v),
         Some(v) => Err(Error::Format(format!("the .rm format version {v} is not known"))),
         None => Err(Error::Format("not a .rm lines file".into())),

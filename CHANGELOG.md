@@ -8,6 +8,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### New
 
+- `geta --fonts <folder>` and `Fonts::from_dir` set typed text in the owner's own copies of reMarkable Sans and
+  reMarkable Serif Small, at the tablet's sizes; faces the folder lacks stay in the shipped fonts.
+  `lines::parse_with` and `export::render_with` take the font set.
 - rmapi in Rust: `ls`, `stat`, `account`, `refresh`, `help`, `version` and `reset`, with the Go rmapi's flags and
   config file.
 - `cd`, `pwd`, `find`, `get`, `mget` and the interactive shell with Tab completion of commands and paths. `get -o`
