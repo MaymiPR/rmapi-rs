@@ -63,6 +63,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - On Windows, `put dir\file.pdf` names the document `file`.
 - `geta` works without a `.pagedata`, draws strokes in their colors and in groups anchored to text, keeps strokes
   in the margin by enlarging the page, and leaves no `.zip` behind.
+- `geta`: handwriting on a PDF page from software 3 lands where the tablet shows it. The tablet places it at 226
+  units an inch on every page and screen; the export fitted it to the tablet's paper, which drew it too large and
+  too high on most pages.
 
 ### Known issues
 

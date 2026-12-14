@@ -8,6 +8,13 @@
 //!
 //! Pages are read from `.content` (`cPages` on current software, the `pages` list before), so a document without a
 //! `.pagedata` file works. Ink beyond the edge of a page enlarges the page instead of being cut off.
+//!
+//! On a PDF page, software 3 (`.rm` version 6) places ink at a fixed 226 units per inch, whatever the size of the page
+//! and of the tablet's screen: with scene coordinates `(x, y)`, x from the middle of the page and y down from its
+//! top, a point lands at `(llx + w / 2 + x * 72 / 226, lly + h - y * 72 / 226)` on a page box `(llx, lly, w, h)`.
+//! Checked against a Paper Pro Move's screen, which shows a 260 x 463 pt page across its 954 pixels, and the same
+//! rule as the reMarkable 2 and Paper Pro use. Older pages, and landscape pages the tablet turns, are fitted to the
+//! paper instead.
 
 use crate::error::{Error, Result};
 use crate::fonts;
@@ -278,6 +285,9 @@ impl Map {
 }
 
 type Rgb = (f64, f64, f64);
+
+/// Points per scene unit of ink on a PDF page, software 3: 226 units per inch on every tablet.
+const PDF_SCALE: f64 = 72.0 / 226.0;
 
 /// The yellow of the highlighter, the colour a highlight with no colour of its own is drawn in.
 const HIGHLIGHT_YELLOW: [u8; 3] = [251, 247, 25];
@@ -1143,8 +1153,9 @@ fn pdf_with_ink(
         let (ox, oy, w, h) = bx;
         let mut m = Map::new(ox, oy, w, h, s.paper);
         if s.drawn.as_ref().is_some_and(|p| p.version == 6) && !m.turned {
-            // software 3.x measures x from the middle of the document's page: the middle of the paper is the middle
-            // of the PDF page, also when the page is narrower than the paper at this scale
+            // software 3.x measures x from the middle of the PDF page and y from its top, at a fixed scale (see the
+            // module docs); the reader counts x from the left of the paper, so its middle is the page's middle
+            m.scale = PDF_SCALE;
             m.ox = ox + w / 2.0 - s.paper.w / 2.0 * m.scale;
         }
         let ops = s.drawn.as_ref().map(|p| draw_ops(p, &m)).unwrap_or_default();
