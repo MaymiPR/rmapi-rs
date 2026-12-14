@@ -52,6 +52,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Improved
 
+- `geta`: typed text is set in IBM Plex Sans and Noto Serif, chosen by measuring the tablet's own PDF export: Plex
+  Sans has the tablet's x-height and cap height at its sizes, second subheadings are Medium as on the tablet, and
+  titles have the tablet's taller lowercase. Letters these fonts lack come from Noto Sans.
 - A write that leaves the library as it was writes no new root, so the server keeps its generation and no tablet
   is told to sync.
 - The release binaries are built with link-time optimization and without debug symbols.
