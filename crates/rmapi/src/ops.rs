@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::document::{COLLECTION_TYPE, DOCUMENT_TYPE, TRASH_ID};
+use crate::document::TRASH_ID;
 use crate::error::{Error, Result};
 use crate::filetree::FileTree;
 use crate::session::Session;
@@ -20,10 +20,8 @@ impl Session {
 
     /// Uploads the files of a new folder and returns it, not yet in the library (see [`Session::insert`]).
     pub fn prepare_folder(&self, parent_id: &str, name: &str) -> Result<Doc> {
-        let id = uuid::Uuid::new_v4().to_string();
-        let meta = upload::new_metadata(name, COLLECTION_TYPE, parent_id, 0);
-        let files = vec![(format!("{id}.metadata"), meta.to_bytes()), (format!("{id}.content"), b"{}".to_vec())];
-        Doc::from_files(self.transport.as_ref(), &id, files)
+        let id = upload::new_id();
+        Doc::from_files(self.transport.as_ref(), &id, upload::folder_files(&id, parent_id, name))
     }
 
     /// Uploads the files of a document made from the local file at `path` and returns it, not yet in the library.
@@ -33,51 +31,24 @@ impl Session {
         let (file_name, kind) = upload::name_and_kind(path)?;
         let name = name.unwrap_or(&file_name);
         let data = std::fs::read(path)?;
-        let remote = self.transport.as_ref();
-        if kind == Kind::Rmdoc {
-            let (id, mut files) = upload::read_rmdoc(&data)?;
-            let meta_name = format!("{id}.metadata");
-            let mut meta = match files.iter().find(|(n, _)| *n == meta_name) {
-                Some((_, m)) => crate::document::JsonObject::parse(m)?,
-                None => upload::new_metadata(name, DOCUMENT_TYPE, parent_id, 0),
-            };
-            meta.set("parent", parent_id);
-            meta.set("visibleName", name);
-            meta.set("lastModified", crate::sync::write::now_ms().to_string());
-            files.retain(|(n, _)| *n != meta_name);
-            files.push((meta_name, meta.to_bytes()));
-            return Doc::from_files(remote, &id, files);
-        }
-        let id = uuid::Uuid::new_v4().to_string();
-        let (file_type, payload_name, pages) = match kind {
-            Kind::Pdf => {
-                let n = upload::pdf_page_count(&data).unwrap_or_else(|| {
-                    log::warn!("cannot read the page count of {}; the tablet counts the pages", path.display());
-                    0
-                });
-                ("pdf", format!("{id}.pdf"), (0..n).map(|_| uuid::Uuid::new_v4().to_string()).collect())
+        let (id, files) = match kind {
+            Kind::Rmdoc => upload::rmdoc_files(parent_id, name, &data)?,
+            _ => {
+                let id = upload::new_id();
+                let files = upload::document_files(&id, parent_id, name, kind, data, o)?;
+                (id, files)
             }
-            Kind::Epub => ("epub", format!("{id}.epub"), Vec::new()),
-            Kind::Rm => {
-                let page = uuid::Uuid::new_v4().to_string();
-                ("notebook", format!("{id}/{page}.rm"), vec![page])
-            }
-            Kind::Rmdoc => unreachable!("handled above"),
         };
-        if let Some(p) = o.current_page
-            && p >= pages.len().max(1)
-        {
-            return Err(Error::Invalid(format!("page {} is past the last page ({})", p + 1, pages.len())));
+        Doc::from_files(self.transport.as_ref(), &id, files)
+    }
+
+    /// Replaces or adds files inside document `id` in one commit, keeping its id, and removes the files named in
+    /// `remove`. See [`Tree::patch`].
+    pub fn patch(&mut self, id: &str, put: &[(String, Vec<u8>)], remove: &[String]) -> Result<()> {
+        if self.tree.doc(id).is_none() {
+            return Err(Error::NotFound(id.to_string()));
         }
-        let pages: Vec<String> = pages;
-        let content = upload::new_content(file_type, &pages, data.len(), o);
-        let meta = upload::new_metadata(name, DOCUMENT_TYPE, parent_id, o.current_page.unwrap_or(0));
-        let files = vec![
-            (payload_name, data),
-            (format!("{id}.metadata"), meta.to_bytes()),
-            (format!("{id}.content"), content.to_bytes()),
-        ];
-        Doc::from_files(remote, &id, files)
+        self.commit(|t, r| t.patch(r, id, put, remove))
     }
 
     /// Adds prepared documents to the library in one commit. A document whose id is already there is refused.

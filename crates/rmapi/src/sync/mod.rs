@@ -1,10 +1,12 @@
 //! The sync 1.5 document store: a content-addressed blob store whose root index lists every document.
 
+pub mod diff;
 pub mod index;
 pub mod memory;
 pub mod tree;
 pub mod write;
 
+pub use diff::{Changes, DocChange, diff};
 pub use index::{Entry, Index, Schema};
 pub use tree::{Doc, Tree};
 

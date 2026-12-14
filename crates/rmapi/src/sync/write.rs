@@ -53,6 +53,17 @@ impl Doc {
         Ok(())
     }
 
+    /// Drops the file `name` from this document. Its blob stays in the store. Call [`Doc::store_index`] after the
+    /// last change. Returns whether the document had the file.
+    pub fn remove_file(&mut self, name: &str) -> bool {
+        let before = self.files.len();
+        self.files.retain(|f| f.id != name);
+        if name.ends_with(".content") {
+            self.content = None;
+        }
+        self.files.len() != before
+    }
+
     /// Changes the `.metadata` with `change`, sets `lastModified` and raises `version`, and uploads it. Every other
     /// field stays as it was.
     pub fn edit_metadata(&mut self, remote: &dyn Remote, change: impl FnOnce(&mut Metadata)) -> Result<()> {
@@ -110,6 +121,33 @@ impl Tree {
         out
     }
 
+    /// Replaces or adds the files `put` inside document `id`, removes the files named in `remove`, and uploads the
+    /// document's new index; its id, and every file not named, stay as they were. Run it inside [`Tree::commit`].
+    ///
+    /// Every name is a file of this document: `<id>.<ext>` (such as `<id>.content`, `<id>.metadata`, `<id>.pdf`) or
+    /// `<id>/<path>` (such as a page `<id>/<page id>.rm`). The `.metadata` cannot be removed. The `.metadata` and
+    /// `.content` are stored as given; a caller that wants the tablet to see a newer version changes them itself,
+    /// for example with [`Doc::edit_metadata`]. Fails with [`Error::NotFound`] when the document is not in the tree,
+    /// with [`Error::Invalid`] for a name outside it or a file to remove that it does not have.
+    pub fn patch(&mut self, remote: &dyn Remote, id: &str, put: &[(String, Vec<u8>)], remove: &[String]) -> Result<()> {
+        for name in put.iter().map(|(n, _)| n).chain(remove) {
+            check_file_name(id, name)?;
+        }
+        if remove.iter().any(|n| *n == format!("{id}.metadata")) {
+            return Err(Error::Invalid(format!("{id}.metadata cannot be removed")));
+        }
+        let doc = self.doc_mut(id).ok_or_else(|| Error::NotFound(id.to_string()))?;
+        for name in remove {
+            if !doc.remove_file(name) {
+                return Err(Error::Invalid(format!("document {id} has no file {name}")));
+            }
+        }
+        for (name, data) in put {
+            doc.put_file(remote, name, data)?;
+        }
+        doc.store_index(remote)
+    }
+
     /// Applies `change` and points the root at the result. `change` runs again on a freshly mirrored tree when
     /// another client wrote first; it uploads whatever blobs it needs.
     pub fn commit(
@@ -151,6 +189,20 @@ impl Tree {
         }
         Err(Error::SyncConflict { attempts: COMMIT_ATTEMPTS })
     }
+}
+
+/// Refuses a file name that is not inside document `id`: `<id>.<ext>`, or `<id>/` and a relative path without
+/// `..`, empty parts or backslashes.
+fn check_file_name(id: &str, name: &str) -> Result<()> {
+    let ok = match name.strip_prefix(id) {
+        Some(rest) if rest.starts_with('.') => rest.len() > 1 && !rest.contains('/') && !rest.contains('\\'),
+        Some(rest) if rest.starts_with('/') => {
+            let path = &rest[1..];
+            !path.is_empty() && !path.contains('\\') && path.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
+        }
+        _ => false,
+    };
+    if ok { Ok(()) } else { Err(Error::Invalid(format!("'{name}' is not a file of document {id}"))) }
 }
 
 /// Milliseconds since the Unix epoch.
@@ -254,5 +306,43 @@ mod tests {
         assert_eq!(t.descendants("a"), ["b"]);
         assert!(t.descendants("b").is_empty());
         assert!(Doc::from_files(&r, "c", vec![("c.content".into(), b"{}".to_vec())]).is_err());
+    }
+
+    #[test]
+    fn patch_replaces_adds_and_removes_files_keeping_the_id() {
+        let (r, mut t) = library(Schema::V3);
+        let page = b"reMarkable .lines file, version=6          ".to_vec();
+        t.commit(&r, true, 2, |t, r| {
+            t.patch(r, "b", &[("b/p1.rm".into(), page.clone()), ("b/p2.rm".into(), page.clone())], &[])
+        })
+        .unwrap();
+        t.commit(&r, true, 2, |t, r| {
+            t.patch(r, "b", &[("b.content".into(), br#"{"formatVersion":2,"extra":1}"#.to_vec())], &["b/p2.rm".into()])
+        })
+        .unwrap();
+        let d = t.doc("b").unwrap();
+        let mut names: Vec<_> = d.files.iter().map(|f| f.id.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["b.content", "b.metadata", "b/p1.rm"]);
+        assert_eq!(d.content.as_ref().unwrap().0.0.get("extra"), Some(&serde_json::json!(1)));
+        let (_, rows) = root_rows(&r);
+        let row = rows.iter().find(|e| e.id == "b").unwrap();
+        assert_eq!(row.size, d.files_size());
+        assert_eq!(row.subfiles, 3);
+        let mut fresh = Tree::default();
+        fresh.mirror(&r, 2).unwrap();
+        assert_eq!(fresh.doc("b").unwrap().files.len(), 3);
+    }
+
+    #[test]
+    fn patch_refuses_names_outside_the_document() {
+        let (r, mut t) = library(Schema::V3);
+        for bad in ["a.content", "bb.content", "b", "b.", "b/", "b/../a.content", "b//x.rm", "b\\x.rm"] {
+            let e = t.patch(&r, "b", &[(bad.into(), b"x".to_vec())], &[]).unwrap_err();
+            assert!(matches!(e, Error::Invalid(_)), "{bad}: {e}");
+        }
+        assert!(matches!(t.patch(&r, "b", &[], &["b.metadata".into()]), Err(Error::Invalid(_))));
+        assert!(matches!(t.patch(&r, "b", &[], &["b/none.rm".into()]), Err(Error::Invalid(_))));
+        assert!(matches!(t.patch(&r, "zz", &[("zz.content".into(), b"{}".to_vec())], &[]), Err(Error::NotFound(_))));
     }
 }

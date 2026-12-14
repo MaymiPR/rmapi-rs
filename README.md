@@ -59,6 +59,7 @@ rmapi put --force paper.pdf   # replace it (the old one goes to the trash); --co
 rmapi mput --src notes /Notes # a local folder tree, in one commit
 rmapi mv "/Books/A book" /Old # move, or rename with a new name as the destination
 rmapi rm "/Old/A book"        # to the trash; -r for a folder, --purge to delete for good
+rmapi patch "/Books/A book" .content=c.json p1.rm=page.rm  # replace or add files inside it, same id
 rmapi                         # the interactive shell: cd, ls, get, ..., exit
 rmapi help                    # every command
 ```
@@ -66,6 +67,10 @@ rmapi help                    # every command
 Paths start at `/`. A name with a `/` in it (the tablet allows `notebook 5/7/2023`) is written with `\/`. The last
 part of a path for `ls` may be a pattern: `*`, `?` and `[a-z]`, matched without regard to case. The trash is the
 folder `/trash`.
+
+`patch` names a document's files as in the document (`<id>.content`, `<id>/<page id>.rm`) or short: `.content`,
+`.metadata` or `.pdf`, and `<page id>.rm` for a page. `--remove NAME` takes a file out. Every other file, and the
+document's id, stay as they were; it is one commit.
 
 `-ni` makes a command fail instead of asking for a code, for scripts and timers.
 
