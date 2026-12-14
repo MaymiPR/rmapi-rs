@@ -87,7 +87,7 @@ pub const ROOT: NodeId = 0;
 pub const TRASH: NodeId = 1;
 
 impl FileTree {
-    /// Builds the folder structure of `tree`, leaving out deleted documents. A document whose parent is missing or
+    /// Builds the folder structure of `tree`, leaving out deleted documents and documents that could not be read. A document whose parent is missing or
     /// is not a folder goes to the top level.
     pub fn new(tree: &Tree) -> FileTree {
         let folder = |id: &str, name: &str| Document {
@@ -101,7 +101,8 @@ impl FileTree {
             Node { doc: folder(TRASH_ID, "trash"), parent: Some(ROOT), children: Vec::new() },
         ];
         let mut by_id = HashMap::from([(TRASH_ID.to_string(), TRASH)]);
-        for d in tree.docs.iter().filter(|d| !d.metadata.deleted()) {
+        // a document a lenient mirror could not read has no name or place to show
+        for d in tree.docs.iter().filter(|d| !d.metadata.deleted() && d.broken.is_none()) {
             let m = &d.metadata;
             let doc = Document {
                 id: d.entry.id.clone(),

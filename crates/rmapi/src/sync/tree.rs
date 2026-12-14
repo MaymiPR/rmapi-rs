@@ -28,6 +28,10 @@ pub struct Doc {
     /// The parsed `.content`; `None` when the document has none or it cannot be parsed.
     #[serde(default)]
     pub content: Option<Content>,
+    /// Why the document could not be read, when a lenient [`Tree::mirror`] kept it anyway: its index or `.metadata`
+    /// is missing or unreadable. Its root row is written back as it was, and writes that need what is missing refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub broken: Option<String>,
 }
 
 impl Doc {
@@ -46,15 +50,28 @@ impl Doc {
         self.files.iter().map(|f| f.size).sum()
     }
 
-    /// Fetches a document's index and the `.metadata` and `.content` files that differ from `previous`.
-    fn fetch(remote: &dyn Remote, entry: &Entry, previous: Option<&Doc>) -> Result<Doc> {
+    /// Whether the document's own index could not be read, so its files are not known.
+    pub fn files_unknown(&self) -> bool {
+        self.broken.is_some() && self.files.is_empty()
+    }
+
+    /// A document kept by a lenient mirror without its files: only its root row, as the server has it.
+    fn unreadable(entry: &Entry, why: String) -> Doc {
+        Doc { entry: entry.clone(), files: Vec::new(), metadata: Metadata::default(), content: None, broken: Some(why) }
+    }
+
+    /// Fetches a document's index and the `.metadata` and `.content` files that differ from `previous`. With
+    /// `lenient`, a `.metadata` that is missing or cannot be parsed marks the document broken instead of failing.
+    fn fetch(remote: &dyn Remote, entry: &Entry, previous: Option<&Doc>, lenient: bool) -> Result<Doc> {
         let index = Index::parse(&remote.get_blob(&entry.hash, &format!("{}.docSchema", entry.id))?)
             .map_err(|e| Error::Format(format!("document {}: {e}", entry.id)))?;
+        let previous = previous.filter(|p| p.broken.is_none());
         let mut doc = Doc {
             entry: entry.clone(),
             files: index.entries,
             metadata: previous.map(|p| p.metadata.clone()).unwrap_or_default(),
             content: previous.and_then(|p| p.content.clone()),
+            broken: None,
         };
         doc.files.sort_by(|a, b| a.id.cmp(&b.id));
         let unchanged = |f: &Entry| previous.and_then(|p| p.file(&ext_of(&f.id))).is_some_and(|o| o.hash == f.hash);
@@ -62,8 +79,14 @@ impl Doc {
         for f in &doc.files.clone() {
             if f.id.ends_with(".metadata") {
                 if !unchanged(f) || previous.is_none() {
-                    let data = remote.get_blob(&f.hash, &f.id)?;
-                    doc.metadata = Metadata::parse(&data).map_err(|e| Error::Format(format!("{}: {e}", f.id)))?;
+                    let parsed = remote
+                        .get_blob(&f.hash, &f.id)
+                        .and_then(|data| Metadata::parse(&data).map_err(|e| Error::Format(format!("{}: {e}", f.id))));
+                    match parsed {
+                        Ok(m) => doc.metadata = m,
+                        Err(e) if lenient && skippable(&e) => doc.broken = Some(e.to_string()),
+                        Err(e) => return Err(e),
+                    }
                 }
             } else if f.id.ends_with(".content") {
                 has_content = true;
@@ -83,8 +106,17 @@ impl Doc {
         if !has_content {
             doc.content = None;
         }
+        if lenient && doc.file(".metadata").is_none() && doc.broken.is_none() {
+            doc.broken = Some(format!("document {} has no .metadata", entry.id));
+        }
         Ok(doc)
     }
+}
+
+/// Whether a lenient mirror keeps a document that failed with `e`: a blob that is missing or unreadable. A failure
+/// to reach the server still fails the mirror.
+fn skippable(e: &Error) -> bool {
+    matches!(e, Error::Format(_) | Error::Json(_) | Error::NotFound(_) | Error::Status { status: 404, .. })
 }
 
 fn ext_of(id: &str) -> String {
@@ -105,6 +137,12 @@ pub struct Tree {
     pub schema: Schema,
     /// Sorted by id.
     pub docs: Vec<Doc>,
+    /// Keep a document whose index or `.metadata` is missing or unreadable (marked [`Doc::broken`] and logged)
+    /// instead of failing the whole mirror, and so the commit that mirrors. Off by default: the command line stops
+    /// and says which document is broken. A server turns it on so that one broken document cannot block every
+    /// write of its user.
+    #[serde(skip)]
+    pub lenient: bool,
 }
 
 impl Tree {
@@ -146,7 +184,13 @@ impl Tree {
         self.docs.binary_search_by(|d| d.id().cmp(id)).ok().map(|i| &mut self.docs[i])
     }
 
-    /// Makes this tree match the server. Fetches only documents whose hash changed. Returns true when something did.
+    /// The documents a lenient mirror kept although they could not be read, with the reason.
+    pub fn broken(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.docs.iter().filter_map(|d| Some((d.id(), d.broken.as_deref()?)))
+    }
+
+    /// Makes this tree match the server. Fetches only documents whose hash changed, and documents that were broken.
+    /// Returns true when something changed. See [`Tree::lenient`] for a document that cannot be read.
     pub fn mirror(&mut self, remote: &dyn Remote, concurrency: usize) -> Result<bool> {
         let root = remote.get_root()?;
         if root.hash.is_empty() {
@@ -172,7 +216,7 @@ impl Tree {
         let mut jobs = Vec::new();
         for e in index.entries {
             match previous.remove(&e.id) {
-                Some(mut d) if d.entry.hash == e.hash => {
+                Some(mut d) if d.entry.hash == e.hash && d.broken.is_none() => {
                     d.entry = e;
                     docs.push(d);
                 }
@@ -180,7 +224,12 @@ impl Tree {
             }
         }
         log::info!("{} documents unchanged, {} to fetch", docs.len(), jobs.len());
-        docs.extend(fetch_all(remote, jobs, concurrency.max(1))?);
+        docs.extend(fetch_all(remote, jobs, concurrency.max(1), self.lenient)?);
+        for d in &docs {
+            if let Some(why) = &d.broken {
+                log::warn!("document {} is kept as it is on the server and left alone: {why}", d.id());
+            }
+        }
         docs.sort_by(|a, b| a.entry.id.cmp(&b.entry.id));
         self.docs = docs;
         self.hash = root.hash;
@@ -190,7 +239,12 @@ impl Tree {
     }
 }
 
-fn fetch_all(remote: &dyn Remote, jobs: Vec<(Entry, Option<Doc>)>, concurrency: usize) -> Result<Vec<Doc>> {
+fn fetch_all(
+    remote: &dyn Remote,
+    jobs: Vec<(Entry, Option<Doc>)>,
+    concurrency: usize,
+    lenient: bool,
+) -> Result<Vec<Doc>> {
     if jobs.is_empty() {
         return Ok(Vec::new());
     }
@@ -206,7 +260,10 @@ fn fetch_all(remote: &dyn Remote, jobs: Vec<(Entry, Option<Doc>)>, concurrency: 
                         break;
                     }
                     let (entry, old) = &jobs[i];
-                    let r = Doc::fetch(remote, entry, old.as_ref());
+                    let r = match Doc::fetch(remote, entry, old.as_ref(), lenient) {
+                        Err(e) if lenient && skippable(&e) => Ok(Doc::unreadable(entry, e.to_string())),
+                        r => r,
+                    };
                     if r.is_err() {
                         failed.store(true, Ordering::Relaxed);
                     }

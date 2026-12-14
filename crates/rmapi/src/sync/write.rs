@@ -7,7 +7,7 @@
 //! success.
 
 use super::Remote;
-use super::index::{DOC_TYPE, Entry, Index, Schema};
+use super::index::{DOC_TYPE, Entry, FILE_TYPE, Index, Schema};
 use super::tree::{Doc, Tree};
 use crate::document::{Content, Metadata};
 use crate::error::{Error, Result};
@@ -23,6 +23,7 @@ impl Doc {
             files: Vec::new(),
             metadata: Metadata::default(),
             content: None,
+            broken: None,
         };
         let mut has_metadata = false;
         for (name, data) in files {
@@ -43,10 +44,38 @@ impl Doc {
         remote.put_blob(&entry.hash, name, data)?;
         if name.ends_with(".metadata") {
             self.metadata = Metadata::parse(data).map_err(|e| Error::Format(format!("{name}: {e}")))?;
+            // a readable .metadata mends a document whose files are known
+            if !self.files_unknown() {
+                self.broken = None;
+            }
         } else if name.ends_with(".content") {
             self.content = Content::parse(data).ok();
         }
         match self.files.iter_mut().find(|f| f.id == name) {
+            Some(f) => *f = entry,
+            None => self.files.push(entry),
+        }
+        Ok(())
+    }
+
+    /// Adds the file `entry` whose blob is already in the store, replacing a file of that name, without sending
+    /// its bytes again: for a server that stored an upload itself. Call [`Doc::store_index`] after the last change.
+    ///
+    /// The row must name a file of this document (`<id>.<ext>` or `<id>/<path>`) with a sha256 hash (64 lowercase
+    /// hex digits); its type is set to a file's and its file count to 0. The size is taken as given: it is what the
+    /// root's size sums, so it must be the blob's length. `.metadata` and `.content` are refused: they are parsed,
+    /// so add them with [`Doc::put_file`].
+    pub fn add_stored(&mut self, mut entry: Entry) -> Result<()> {
+        check_file_name(&self.entry.id, &entry.id)?;
+        if entry.id.ends_with(".metadata") || entry.id.ends_with(".content") {
+            return Err(Error::Invalid(format!("{} is parsed; add it with put_file", entry.id)));
+        }
+        if entry.hash.len() != 64 || !entry.hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return Err(Error::Invalid(format!("'{}' is not a sha256 hash", entry.hash)));
+        }
+        entry.kind = FILE_TYPE.into();
+        entry.subfiles = 0;
+        match self.files.iter_mut().find(|f| f.id == entry.id) {
             Some(f) => *f = entry,
             None => self.files.push(entry),
         }
@@ -67,6 +96,9 @@ impl Doc {
     /// Changes the `.metadata` with `change`, sets `lastModified` and raises `version`, and uploads it. Every other
     /// field stays as it was.
     pub fn edit_metadata(&mut self, remote: &dyn Remote, change: impl FnOnce(&mut Metadata)) -> Result<()> {
+        if let Some(why) = &self.broken {
+            return Err(Error::Invalid(format!("document {} cannot be read: {why}", self.entry.id)));
+        }
         let mut m = self.metadata.clone();
         change(&mut m);
         m.0.set("lastModified", now_ms().to_string());
@@ -77,6 +109,10 @@ impl Doc {
 
     /// Uploads the document's index (schema 3, as the tablet writes it) and updates its root row.
     pub fn store_index(&mut self, remote: &dyn Remote) -> Result<()> {
+        if self.files_unknown() {
+            let why = self.broken.as_deref().unwrap_or_default();
+            return Err(Error::Invalid(format!("the files of document {} are not known: {why}", self.entry.id)));
+        }
         let (bytes, hash) = Index::serialize(Schema::V3, &mut self.files)?;
         remote.put_blob(&hash, &format!("{}.docSchema", self.entry.id), &bytes)?;
         self.entry.hash = hash;
@@ -159,7 +195,8 @@ impl Tree {
     ) -> Result<()> {
         for attempt in 1..=COMMIT_ATTEMPTS {
             change(self, remote)?;
-            for d in &mut self.docs {
+            // a broken document keeps its row as the server has it
+            for d in self.docs.iter_mut().filter(|d| d.broken.is_none()) {
                 d.entry.size = d.files_size();
                 d.entry.subfiles = d.files.len() as u32;
             }
@@ -259,6 +296,86 @@ mod tests {
         }
         let content = b.content.as_ref().unwrap();
         assert_eq!(content.0.str("zoomMode"), Some("bestFit"), "the content is not rewritten");
+    }
+
+    /// A library with a good document "a", "bad" whose .metadata is not JSON, and "gone" whose index blob is missing.
+    fn damaged() -> (MemoryRemote, Entry, Entry) {
+        let r = MemoryRemote::new();
+        let a = put_doc(&r, "a", &meta("A", "DocumentType", ""), Some("{}"));
+        let bad = put_doc(&r, "bad", "not json", None);
+        let gone = Entry { hash: "f".repeat(64), kind: DOC_TYPE.into(), id: "gone".into(), subfiles: 3, size: 1234 };
+        put_root(&r, Schema::V3, vec![a, bad.clone(), gone.clone()]);
+        (r, bad, gone)
+    }
+
+    #[test]
+    fn a_strict_mirror_stops_at_a_broken_document() {
+        let (r, _, _) = damaged();
+        assert!(Tree::default().mirror(&r, 2).is_err());
+    }
+
+    #[test]
+    fn a_lenient_mirror_keeps_broken_documents_as_they_are() {
+        let (r, bad, gone) = damaged();
+        let mut t = Tree { lenient: true, ..Default::default() };
+        t.mirror(&r, 2).unwrap();
+        let broken: Vec<&str> = t.broken().map(|(id, _)| id).collect();
+        assert_eq!(broken, ["bad", "gone"]);
+        assert!(crate::filetree::FileTree::new(&t).resolve("/A", crate::filetree::ROOT).is_ok());
+        // a write to another document commits, and the broken rows go back unchanged
+        t.commit(&r, false, 2, |t, r| {
+            let d = t.doc_mut("a").unwrap();
+            d.edit_metadata(r, |m| m.0.set("visibleName", "A2"))?;
+            d.store_index(r)
+        })
+        .unwrap();
+        let (_, rows) = root_rows(&r);
+        assert_eq!(rows.iter().find(|e| e.id == "bad"), Some(&bad));
+        assert_eq!(rows.iter().find(|e| e.id == "gone"), Some(&gone));
+        // writes that need what is missing refuse
+        assert!(t.doc_mut("bad").unwrap().edit_metadata(&r, |_| {}).is_err());
+        assert!(matches!(t.doc_mut("gone").unwrap().store_index(&r), Err(Error::Invalid(_))));
+        // a readable .metadata mends a document whose files are known
+        let good = meta("Bad", "DocumentType", "").into_bytes();
+        t.commit(&r, false, 2, |t, r| t.patch(r, "bad", &[("bad.metadata".into(), good.clone())], &[])).unwrap();
+        assert!(t.doc("bad").unwrap().broken.is_none());
+        // once the blob is there, the next mirror reads the document
+        let fixed = put_doc(&r, "gone", &meta("Gone", "DocumentType", ""), None);
+        assert_eq!(fixed.hash.len(), 64);
+        let mut rows = root_rows(&r).1;
+        rows.retain(|e| e.id != "gone");
+        rows.push(fixed);
+        put_root(&r, Schema::V3, rows);
+        t.mirror(&r, 2).unwrap();
+        assert_eq!(t.broken().count(), 0);
+        assert_eq!(t.doc("gone").unwrap().metadata.visible_name(), "Gone");
+    }
+
+    #[test]
+    fn a_stored_blob_is_added_without_its_bytes() {
+        let (r, mut t) = library(Schema::V3);
+        let pdf = b"%PDF-1.4 stored by the server";
+        let stored = Entry::for_file("b.pdf", pdf);
+        r.insert(&stored.hash, pdf);
+        t.commit(&r, false, 1, |t, r| {
+            let d = t.doc_mut("b").unwrap();
+            d.add_stored(Entry { kind: "x".into(), subfiles: 9, ..stored.clone() })?;
+            d.store_index(r)
+        })
+        .unwrap();
+        let b = t.doc("b").unwrap();
+        assert_eq!(b.file(".pdf"), Some(&stored), "type and file count set as a file's");
+        assert_eq!(root_rows(&r).1.iter().find(|e| e.id == "b").unwrap().size, b.files_size());
+        let d = t.doc_mut("b").unwrap();
+        for bad in [
+            Entry { id: "a.pdf".into(), ..stored.clone() },
+            Entry { id: "b/../x.rm".into(), ..stored.clone() },
+            Entry { id: "b.metadata".into(), ..stored.clone() },
+            Entry { hash: "XYZ".into(), ..stored.clone() },
+            Entry { hash: "A".repeat(64), ..stored.clone() },
+        ] {
+            assert!(matches!(d.add_stored(bad), Err(Error::Invalid(_))));
+        }
     }
 
     #[test]

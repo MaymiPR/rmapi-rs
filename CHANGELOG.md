@@ -35,6 +35,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   uses (`annotate` is now `export`).
 - `text`: the typed text of a document as Markdown (headings, bullets, numbered lists, check boxes, bold and
   italic), the way rMObsidian writes page notes; `-o` writes it to a file. The library has it as `lines::markdown`.
+- The library can mirror a library with a broken document (`Tree::lenient`): the document is kept as the server
+  has it and reported, so one unreadable `.metadata` or missing blob does not block every write. It can also add a
+  file whose blob is already stored (`Doc::add_stored`).
 - Hosts (`authhost`, `synchost`, `connecthost`) and a CA bundle (`cafile`) in the config file; `RMAPI_CA_FILE` and
   `RMAPI_CACHE_DIR`.
 
