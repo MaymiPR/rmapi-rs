@@ -959,26 +959,44 @@ dependencies = [
 name = "rmapi"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "base64",
- "clap",
  "crc32c",
  "dirs",
  "hex",
  "jiff",
  "log",
  "lopdf",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tiny_http",
+ "ureq",
+ "uuid",
+ "zip",
+]
+
+[[package]]
+name = "rmapi-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "clap",
+ "hex",
+ "jiff",
+ "log",
+ "lopdf",
  "regex",
+ "rmapi",
  "rustyline",
  "serde",
  "serde_json",
  "sha2",
  "shlex",
  "tempfile",
- "thiserror",
  "tiny_http",
- "ureq",
- "uuid",
  "zip",
 ]
 

@@ -11,8 +11,9 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::error::{Error, Result};
 
-/// The page size in the tablet's units.
+/// The page width in the tablet's units.
 pub const WIDTH: f64 = 1404.0;
+/// The page height in the tablet's units.
 pub const HEIGHT: f64 = 1872.0;
 /// The height of a line of plain typed text, in the tablet's units.
 pub const TEXT_LINE_HEIGHT: f64 = 71.0;
@@ -24,16 +25,27 @@ const HEADER_LEN: usize = 43;
 
 /// Tools, as the version 6 files number them (versions 3 and 5 are mapped to these).
 pub mod tool {
+    /// Paintbrush.
     pub const BRUSH: u32 = 0;
+    /// Pencil (tilt).
     pub const TILT_PENCIL: u32 = 1;
+    /// Ballpoint pen.
     pub const BALLPOINT: u32 = 2;
+    /// Marker.
     pub const MARKER: u32 = 3;
+    /// Fineliner.
     pub const FINELINER: u32 = 4;
+    /// Highlighter.
     pub const HIGHLIGHTER: u32 = 5;
+    /// Eraser (removes whole strokes it touches).
     pub const ERASER: u32 = 6;
+    /// Mechanical pencil (sharp).
     pub const SHARP_PENCIL: u32 = 7;
+    /// Erase-area tool (erases a selected region).
     pub const ERASE_AREA: u32 = 8;
+    /// Calligraphy pen.
     pub const CALLIGRAPHY: u32 = 21;
+    /// Shader (a broad, highlighter-like fill).
     pub const SHADER: u32 = 23;
 
     /// The version 3 tool for a version 5 or 6 one (they renumbered the pens from 12).
@@ -51,10 +63,12 @@ pub mod tool {
         }
     }
 
+    /// Whether `t` is one of the two eraser tools.
     pub fn is_eraser(t: u32) -> bool {
         matches!(t, ERASER | ERASE_AREA)
     }
 
+    /// Whether `t` draws as a translucent highlight (the highlighter or the shader).
     pub fn is_highlighter(t: u32) -> bool {
         matches!(t, HIGHLIGHTER | SHADER)
     }
@@ -79,30 +93,42 @@ pub fn color_rgb(code: u32, rgba: Option<[u8; 4]>) -> [f64; 3] {
     }
 }
 
+/// One sampled point of a stroke.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Point {
+    /// Horizontal position in the tablet's units, from the page centre (negative is left of centre).
     pub x: f64,
+    /// Vertical position in the tablet's units, from the top of the page.
     pub y: f64,
     /// The stroke's width at this point, in the tablet's units.
     pub width: f64,
+    /// The pen pressure at this point, normalised to 0..=1.
     pub pressure: f64,
 }
 
+/// One pen stroke: a tool, a color and the points it passes through.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
+    /// The tool, as a [`tool`] constant (already normalised to the version 3 numbering).
     pub tool: u32,
+    /// The color code (see [`color_rgb`]).
     pub color: u32,
     /// An explicit color, for colors without a code (firmware 3.6 and later).
     pub rgba: Option<[u8; 4]>,
+    /// The stroke's base thickness scale in the tablet's units.
     pub thickness: f64,
+    /// The sampled points, in drawing order.
     pub points: Vec<Point>,
 }
 
 /// A highlight of PDF or EPUB text: rectangles in the page space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Highlight {
+    /// The color code (see [`color_rgb`]).
     pub color: u32,
+    /// An explicit color, when the highlight has no code.
     pub rgba: Option<[u8; 4]>,
+    /// The highlighted document text.
     pub text: String,
     /// `(x, y, width, height)`.
     pub rects: Vec<(f64, f64, f64, f64)>,
@@ -111,21 +137,31 @@ pub struct Highlight {
 /// Typed text: paragraphs starting at `(x, y)`, `width` wide.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Text {
+    /// Left edge of the text box (from the page centre, as for points).
     pub x: f64,
+    /// Top edge of the text box, from the top of the page.
     pub y: f64,
+    /// Width of the text box.
     pub width: f64,
+    /// The paragraphs, joined with newlines.
     pub text: String,
 }
 
+/// One `.rm` page, read into the common 1404 x 1872 coordinate space.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Page {
+    /// The file format version it was read from (3, 5 or 6).
     pub version: u8,
+    /// The pen strokes, in drawing order.
     pub strokes: Vec<Stroke>,
+    /// Highlights of PDF or EPUB text.
     pub highlights: Vec<Highlight>,
+    /// The typed text, if any.
     pub text: Option<Text>,
 }
 
 impl Page {
+    /// Whether the page has no strokes, no highlights and no typed text.
     pub fn is_empty(&self) -> bool {
         self.strokes.is_empty() && self.highlights.is_empty() && self.text.as_ref().is_none_or(|t| t.text.is_empty())
     }

@@ -23,16 +23,20 @@ pub struct Doc {
     pub entry: Entry,
     /// The rows of the document's own index.
     pub files: Vec<Entry>,
+    /// The parsed `.metadata`.
     pub metadata: Metadata,
+    /// The parsed `.content`; `None` when the document has none or it cannot be parsed.
     #[serde(default)]
     pub content: Option<Content>,
 }
 
 impl Doc {
+    /// The document id.
     pub fn id(&self) -> &str {
         &self.entry.id
     }
 
+    /// The file row whose id ends with `suffix` (for example `.metadata`).
     pub fn file(&self, suffix: &str) -> Option<&Entry> {
         self.files.iter().find(|f| f.id.ends_with(suffix))
     }
@@ -90,10 +94,12 @@ fn ext_of(id: &str) -> String {
 /// The whole library as of one root.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Tree {
+    /// The cache layout version; set by [`Tree::save`].
     #[serde(default)]
     pub cache_version: u32,
     /// The root hash this copy matches.
     pub hash: String,
+    /// The root generation this copy matches.
     pub generation: i64,
     /// The schema of the root index on the server.
     pub schema: Schema,
@@ -130,10 +136,12 @@ impl Tree {
         Ok(())
     }
 
+    /// The document or folder with this id.
     pub fn doc(&self, id: &str) -> Option<&Doc> {
         self.docs.binary_search_by(|d| d.id().cmp(id)).ok().map(|i| &self.docs[i])
     }
 
+    /// The document or folder with this id, for changing.
     pub fn doc_mut(&mut self, id: &str) -> Option<&mut Doc> {
         self.docs.binary_search_by(|d| d.id().cmp(id)).ok().map(|i| &mut self.docs[i])
     }

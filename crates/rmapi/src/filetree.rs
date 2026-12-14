@@ -16,21 +16,30 @@ use crate::sync::Tree;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Document {
+    /// The document's id (a UUID; empty for the root).
     #[serde(rename = "ID")]
     pub id: String,
+    /// The visible name.
     pub name: String,
+    /// The metadata version counter.
     pub version: i64,
     /// `lastModified` as RFC 3339 in UTC, or empty.
     pub modified_client: String,
+    /// The document type (`DocumentType`, `CollectionType` or `TemplateType`).
     #[serde(rename = "Type")]
     pub kind: String,
+    /// The last opened page, counted from 0.
     pub current_page: i64,
+    /// Whether the document is pinned (starred).
     pub starred: bool,
+    /// The parent's id, empty for the top level, or the trash id.
     pub parent: String,
+    /// The document's tags.
     pub tags: Vec<String>,
 }
 
 impl Document {
+    /// Whether the entry is a folder (a collection).
     pub fn is_folder(&self) -> bool {
         self.kind == COLLECTION_TYPE
     }
@@ -39,20 +48,27 @@ impl Document {
 /// Index of a node in a [`FileTree`].
 pub type NodeId = usize;
 
+/// One entry of a [`FileTree`].
 #[derive(Debug, Clone)]
 pub struct Node {
+    /// What the entry is.
     pub doc: Document,
+    /// The containing folder; `None` only for the root.
     pub parent: Option<NodeId>,
+    /// The entries directly inside, in no particular order (see [`FileTree::sorted_children`]).
     pub children: Vec<NodeId>,
 }
 
 impl Node {
+    /// The visible name.
     pub fn name(&self) -> &str {
         &self.doc.name
     }
+    /// The document id.
     pub fn id(&self) -> &str {
         &self.doc.id
     }
+    /// Whether the entry is a folder.
     pub fn is_folder(&self) -> bool {
         self.doc.is_folder()
     }
@@ -65,10 +81,14 @@ pub struct FileTree {
     by_id: HashMap<String, NodeId>,
 }
 
+/// The top-level folder `/`.
 pub const ROOT: NodeId = 0;
+/// The trash folder, a child of [`ROOT`].
 pub const TRASH: NodeId = 1;
 
 impl FileTree {
+    /// Builds the folder structure of `tree`, leaving out deleted documents. A document whose parent is missing or
+    /// is not a folder goes to the top level.
     pub fn new(tree: &Tree) -> FileTree {
         let folder = |id: &str, name: &str| Document {
             id: id.into(),
@@ -135,10 +155,12 @@ impl FileTree {
         }
     }
 
+    /// The node at `id`. Panics if `id` did not come from this tree.
     pub fn node(&self, id: NodeId) -> &Node {
         &self.nodes[id]
     }
 
+    /// The node of document `id`; the empty id is the root.
     pub fn by_doc_id(&self, id: &str) -> Option<NodeId> {
         if id.is_empty() {
             return Some(ROOT);
@@ -146,14 +168,17 @@ impl FileTree {
         self.by_id.get(id).copied()
     }
 
+    /// The entries directly inside `id`.
     pub fn children(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         self.nodes[id].children.iter().copied()
     }
 
+    /// The number of nodes, including the root and the trash.
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
+    /// Whether the tree holds nothing besides the root and the trash.
     pub fn is_empty(&self) -> bool {
         self.nodes.len() <= 2
     }
@@ -262,12 +287,14 @@ impl FileTree {
         out
     }
 
+    /// The entries directly inside `dir`, sorted by name, case-insensitive.
     pub fn sorted_children(&self, dir: NodeId) -> Vec<NodeId> {
         let mut c: Vec<NodeId> = self.children(dir).collect();
         c.sort_by(|&a, &b| self.nodes[a].name().to_lowercase().cmp(&self.nodes[b].name().to_lowercase()));
         c
     }
 
+    /// Whether the entry is a template.
     pub fn is_template(&self, id: NodeId) -> bool {
         self.nodes[id].doc.kind == TEMPLATE_TYPE
     }

@@ -16,12 +16,15 @@ pub const FILE_TYPE: &str = "0";
 /// The index format.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Schema {
+    /// Rows are `hash:type:id:subfiles:size`.
     #[default]
     V3,
+    /// Rows plus a summary row `0:.:<count>:<total size>` as line 2.
     V4,
 }
 
 impl Schema {
+    /// The schema number as written in the first line.
     pub fn as_str(self) -> &'static str {
         match self {
             Schema::V3 => "3",
@@ -29,6 +32,7 @@ impl Schema {
         }
     }
 
+    /// The schema for a first line (`3` or `4`), or `None` for anything else.
     pub fn parse(s: &str) -> Option<Schema> {
         match s.trim() {
             "3" => Some(Schema::V3),
@@ -41,11 +45,16 @@ impl Schema {
 /// One row of an index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
+    /// The hash of the blob the row points at, 64 hex digits.
     pub hash: String,
+    /// The row type: [`DOC_TYPE`] for a document in the root, [`FILE_TYPE`] for a file in a document index.
     #[serde(rename = "type")]
     pub kind: String,
+    /// The document id, or the file name (`<id>.metadata`) in a document index.
     pub id: String,
+    /// The number of rows in the index this row points at; 0 for a file.
     pub subfiles: u32,
+    /// The size in bytes; for a document, the sum of its files' sizes.
     pub size: u64,
 }
 
@@ -72,6 +81,7 @@ impl Entry {
         })
     }
 
+    /// The row as written in the index.
     pub fn line(&self) -> String {
         format!("{}:{}:{}:{}:{}", self.hash, self.kind, self.id, self.subfiles, self.size)
     }
@@ -80,11 +90,15 @@ impl Entry {
 /// A parsed index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Index {
+    /// The schema of the index.
     pub schema: Schema,
+    /// The rows, without the schema 4 summary row.
     pub entries: Vec<Entry>,
 }
 
 impl Index {
+    /// Parses an index. Fails on an unknown schema or a malformed row; a summary row that disagrees with the row count
+    /// only logs a warning.
     pub fn parse(data: &[u8]) -> Result<Index> {
         let text = std::str::from_utf8(data).map_err(|_| Error::Format("index is not UTF-8".into()))?;
         let mut lines = text.lines();
@@ -146,6 +160,7 @@ pub fn hash_of_hashes(entries: &mut [Entry]) -> Result<String> {
     Ok(hex::encode(h.finalize()))
 }
 
+/// The SHA-256 of `data` as lowercase hex, the hash of a file blob.
 pub fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }

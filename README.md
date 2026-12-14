@@ -27,7 +27,7 @@ attestation (`gh attestation verify <archive> -R MaymiPR/rmapi-rs`).
 Or build it with [Rust](https://www.rust-lang.org/tools/install) (stable):
 
 ```sh
-cargo install --locked --git https://github.com/MaymiPR/rmapi-rs rmapi
+cargo install --locked --git https://github.com/MaymiPR/rmapi-rs rmapi-cli
 ```
 
 ## First run
@@ -144,6 +144,19 @@ Fixed so far:
 
 Known limits of `geta`: typed text is drawn as plain paragraphs in Helvetica (headings, bold and lists are not
 styled, and characters outside Latin-1 show as `?`), templates are not drawn, and EPUB documents are not supported.
+
+## As a library
+
+The crate `rmapi` in `crates/rmapi` holds what the command line is built on: index blobs and the mirrored library,
+`.metadata` and `.content`, new documents and `.rmdoc` archives, `.lines` pages and the annotated PDF. Its default
+`net` feature adds the HTTP client, the config file and sign-in. Without it, a program implements `sync::Remote` over
+its own store and commits through the same tested code:
+
+```toml
+rmapi = { git = "https://github.com/MaymiPR/rmapi-rs", rev = "<commit>", default-features = false }
+```
+
+`cargo doc --open -p rmapi` shows the API.
 
 ## Building and contributing
 

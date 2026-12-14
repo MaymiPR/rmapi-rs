@@ -6,9 +6,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// The `type` of a folder.
 pub const COLLECTION_TYPE: &str = "CollectionType";
+/// The `type` of a document.
 pub const DOCUMENT_TYPE: &str = "DocumentType";
+/// The `type` of a template.
 pub const TEMPLATE_TYPE: &str = "TemplateType";
+/// The `parent` id of an entry in the trash.
 pub const TRASH_ID: &str = "trash";
 
 /// A JSON object that keeps every field and their order.
@@ -17,6 +21,7 @@ pub const TRASH_ID: &str = "trash";
 pub struct JsonObject(pub Map<String, Value>);
 
 impl JsonObject {
+    /// Parses a JSON object; fails when the data is not an object.
     pub fn parse(data: &[u8]) -> serde_json::Result<JsonObject> {
         serde_json::from_slice(data)
     }
@@ -26,6 +31,7 @@ impl JsonObject {
         serde_json::to_vec_pretty(&self.0).expect("a JSON object serializes")
     }
 
+    /// The string at `key`, if there is one.
     pub fn str(&self, key: &str) -> Option<&str> {
         self.0.get(key).and_then(Value::as_str)
     }
@@ -39,6 +45,7 @@ impl JsonObject {
         }
     }
 
+    /// The boolean at `key`; a string `true` or `false` counts too.
     pub fn bool(&self, key: &str) -> Option<bool> {
         match self.0.get(key)? {
             Value::Bool(b) => Some(*b),
@@ -47,6 +54,7 @@ impl JsonObject {
         }
     }
 
+    /// Sets `key`, leaving every other field and its position as it was.
     pub fn set(&mut self, key: &str, v: impl Into<Value>) {
         self.0.insert(key.to_string(), v.into());
     }
@@ -58,38 +66,47 @@ impl JsonObject {
 pub struct Metadata(pub JsonObject);
 
 impl Metadata {
+    /// Parses a `.metadata` file.
     pub fn parse(data: &[u8]) -> serde_json::Result<Metadata> {
         JsonObject::parse(data).map(Metadata)
     }
 
+    /// The name shown in the library, or empty.
     pub fn visible_name(&self) -> &str {
         self.0.str("visibleName").unwrap_or("")
     }
 
+    /// The `type` (`CollectionType` or `DocumentType`); a missing type is a document.
     pub fn kind(&self) -> &str {
         self.0.str("type").unwrap_or(DOCUMENT_TYPE)
     }
 
+    /// The id of the parent folder; empty is the root and `trash` is the trash.
     pub fn parent(&self) -> &str {
         self.0.str("parent").unwrap_or("")
     }
 
+    /// True for a folder.
     pub fn is_folder(&self) -> bool {
         self.kind() == COLLECTION_TYPE
     }
 
+    /// True when the entry is marked deleted.
     pub fn deleted(&self) -> bool {
         self.0.bool("deleted").unwrap_or(false)
     }
 
+    /// True when the entry is pinned (a favorite).
     pub fn pinned(&self) -> bool {
         self.0.bool("pinned").unwrap_or(false)
     }
 
+    /// The `version` counter, 0 when absent.
     pub fn version(&self) -> i64 {
         self.0.int("version").unwrap_or(0)
     }
 
+    /// The page the document was last opened at, 0 when absent.
     pub fn last_opened_page(&self) -> i64 {
         self.0.int("lastOpenedPage").unwrap_or(0)
     }
@@ -115,6 +132,7 @@ impl Metadata {
 pub struct Content(pub JsonObject);
 
 impl Content {
+    /// Parses a `.content` file.
     pub fn parse(data: &[u8]) -> serde_json::Result<Content> {
         JsonObject::parse(data).map(Content)
     }
@@ -137,6 +155,7 @@ impl Content {
             .collect()
     }
 
+    /// The `formatVersion`, 1 when absent.
     pub fn format_version(&self) -> i64 {
         self.0.int("formatVersion").unwrap_or(1)
     }
@@ -178,6 +197,7 @@ impl Content {
 /// One page of a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
+    /// The page id (the name of its `.rm` file).
     pub id: String,
     /// The background template, from `cPages` (formatVersion 2).
     pub template: Option<String>,

@@ -14,7 +14,7 @@ Rust stable. On Windows the checks run in Git Bash.
 
 ```sh
 cargo build
-scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, tests
+scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, library docs, tests
 ```
 
 `scripts/check.sh` prints one `CHECK` line and exits 0 only when no step failed and none is incomplete. It needs
@@ -22,11 +22,14 @@ scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, tests
 
 | Where | Covers |
 |---|---|
-| unit tests in `src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents, `.lines` pages and the annotated PDF |
-| `tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
-| `tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
-| `tests/parity.rs` | the same commands through the Go rmapi and this one; runs with `RMAPI_GO_BIN` set and `--ignored` |
-| `tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
+| unit tests in `crates/rmapi/src/` | config, tokens, index blobs, the tree and its cache, commits, paths and patterns, metadata and content, new documents, `.lines` pages and the annotated PDF |
+| `crates/rmapi/tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
+| `crates/rmapi/tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
+| `crates/rmapi-cli/tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
+| `crates/rmapi-cli/tests/parity.rs` | the same commands through the Go rmapi and this one; runs with `RMAPI_GO_BIN` set and `--ignored` |
+
+The check also builds, lints and tests the library without its `net` feature, and builds its documentation with
+warnings as errors: every public item has rustdoc.
 
 A change to what rmapi does comes with a test.
 
@@ -43,8 +46,8 @@ A change to what rmapi does comes with a test.
 ## Making a release
 
 1. `CHANGELOG.md` holds the version's entries under `## Unreleased`.
-2. Set the version in `Cargo.toml`, run `cargo build` so `Cargo.lock` follows, date the CHANGELOG section as
-   `## x.y.z (YYYY-MM-DD)`, and merge that through a pull request.
+2. Set the version in `[workspace.package]` of the top `Cargo.toml`, run `cargo build` so `Cargo.lock` follows,
+   date the CHANGELOG section as `## x.y.z (YYYY-MM-DD)`, and merge that through a pull request.
 3. The maintainer tags the merged commit `vx.y.z` and pushes the tag. A pushed release tag cannot be moved or
    deleted.
 4. `release.yml` checks the tag against `Cargo.toml`, builds and runs the binary on Linux, macOS and Windows for
@@ -55,29 +58,35 @@ A change to what rmapi does comes with a test.
 
 | Path | Holds |
 |---|---|
-| `src/` | the library (`lib.rs` and its modules) and the binary (`main.rs`, `cli/`) |
-| `tests/` | integration tests, the fake cloud they use, and sample files |
+| `Cargo.toml` | the workspace and the version both crates share |
+| `crates/rmapi/` | the library: `src/lib.rs` and its modules, its tests and sample files |
+| `crates/rmapi-cli/` | the binary `rmapi`: `src/main.rs`, `src/cli/`, its tests and the fake cloud they use |
 | `scripts/` | `check.sh` |
 | `.github/` | the workflows, Dependabot's settings, issue forms, pull request template |
 
 ## Where the code is
 
+The library's modules, in `crates/rmapi/src/`. Those marked * need the `net` feature (on by default); without it the
+library has no HTTP client, and a program brings its own store by implementing `sync::Remote`.
+
 | Module | Does |
 |---|---|
-| `config` | the config file, its path, the hosts |
-| `token` | the claims of a user token |
-| `transport` | HTTP to the auth and sync hosts |
+| `config`* | the config file, its path, the hosts |
+| `token`* | the claims of a user token |
+| `transport`* | HTTP to the auth and sync hosts |
 | `sync::index` | index blobs, schema 3 and 4 |
 | `sync::tree` | the mirrored library and its cache |
 | `document` | `.metadata` and `.content` as JSON objects |
 | `filetree` | folders, paths and patterns |
-| `session` | signing in and opening the library |
-| `ops` | the changes a command makes, each one commit |
+| `session`* | signing in and opening the library |
+| `ops`* | the changes a command makes, each one commit |
 | `sync::write` | changing documents, committing a new root |
 | `upload` | the files of a new document, `.rmdoc` archives |
 | `download` | `.rmdoc` archives and safe local file names |
 | `lines` | `.rm` pages of versions 3, 5 and 6 |
 | `annotate` | the PDF `geta` writes |
+
+The binary, in `crates/rmapi-cli/src/`: `main.rs` reads the flags, `cli/` holds the commands and the shell.
 
 ## Deviations from the standard
 

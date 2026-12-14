@@ -90,6 +90,7 @@ impl Tree {
         }
     }
 
+    /// Removes a document from the tree and returns it. Its blobs stay in the store.
     pub fn remove(&mut self, id: &str) -> Option<Doc> {
         self.docs.binary_search_by(|d| d.id().cmp(id)).ok().map(|i| self.docs.remove(i))
     }

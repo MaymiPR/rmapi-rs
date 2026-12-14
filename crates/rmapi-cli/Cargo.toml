@@ -1,0 +1,32 @@
+[package]
+name = "rmapi-cli"
+description = "rmapi, a command line and shell for the reMarkable cloud and self-hosted clouds"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rmapi"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive", "string"] }
+jiff = "1.1.1"
+log = "0.4.35"
+regex = "1.13.2"
+rmapi = { path = "../rmapi" }
+rustyline = "19.0.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+shlex = "2.0.1"
+
+[dev-dependencies]
+base64 = "0.23.1"
+hex = "0.4.3"
+lopdf = { version = "0.48.0", default-features = false }
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+tiny_http = "0.12.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

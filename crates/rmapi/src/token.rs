@@ -7,18 +7,24 @@ use serde::Deserialize;
 /// The claims rmapi uses.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Claims {
+    /// Expiry time, in seconds since the Unix epoch.
     #[serde(default)]
     pub exp: Option<i64>,
+    /// The account profile (`auth0-profile`).
     #[serde(default, rename = "auth0-profile")]
     pub profile: Option<Profile>,
+    /// The token's scopes, as one string.
     #[serde(default)]
     pub scopes: Option<String>,
 }
 
+/// The account profile inside a user token.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Profile {
+    /// The account's user id.
     #[serde(default, rename = "UserID")]
     pub user_id: Option<String>,
+    /// The account's e-mail address.
     #[serde(default, rename = "Email")]
     pub email: Option<String>,
 }
@@ -36,6 +42,7 @@ impl Claims {
         self.exp.is_some_and(|exp| exp - margin <= now)
     }
 
+    /// The account's e-mail address, when the token has one.
     pub fn email(&self) -> Option<&str> {
         self.profile.as_ref().and_then(|p| p.email.as_deref())
     }

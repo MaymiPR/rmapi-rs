@@ -13,7 +13,9 @@ use crate::sync::write::now_ms;
 /// The kinds of file `put` accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// A PDF file.
     Pdf,
+    /// An EPUB file.
     Epub,
     /// One notebook page in the `.lines` format.
     Rm,
@@ -22,6 +24,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The kind for a file extension (any case), or `None` when `put` does not accept it.
     pub fn from_extension(ext: &str) -> Option<Kind> {
         match ext.to_ascii_lowercase().as_str() {
             "pdf" => Some(Kind::Pdf),
@@ -55,6 +58,7 @@ pub struct ContentOptions {
     pub current_page: Option<usize>,
     /// `fullpage` or `off`; `None` leaves the tablet's default (adaptive).
     pub contrast: Option<String>,
+    /// Tag names to add to the document.
     pub tags: Vec<String>,
     /// Write formatVersion 1 content, as the Go rmapi did.
     pub legacy: bool,

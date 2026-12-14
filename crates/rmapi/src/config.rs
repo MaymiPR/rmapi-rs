@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-/// The reMarkable cloud's hosts.
+/// The reMarkable cloud's default host for tokens.
 pub const DEFAULT_AUTH_HOST: &str = "https://webapp-prod.cloud.remarkable.engineering";
+/// The default host for the document store.
 pub const DEFAULT_SYNC_HOST: &str = "https://internal.cloud.remarkable.com";
+/// The default host for the one-time code page.
 pub const DEFAULT_CONNECT_HOST: &str = "https://my.remarkable.com";
 
 const ENV_CONFIG: &str = "RMAPI_CONFIG";
@@ -24,8 +26,11 @@ const ENV_CA_FILE: &str = "RMAPI_CA_FILE";
 /// The three hosts a client talks to: tokens, the document store, and the page that shows the one-time code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hosts {
+    /// Host that issues device and user tokens.
     pub auth: String,
+    /// Host for the document store.
     pub sync: String,
+    /// Host of the page that shows the one-time code.
     pub connect: String,
 }
 
@@ -81,10 +86,12 @@ pub struct Config {
 }
 
 impl Config {
+    /// The value for `key`, or `None` when it is missing or empty.
     pub fn get(&self, key: &str) -> Option<&str> {
         self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
     }
 
+    /// Sets `key` to `value`, replacing an existing entry or adding a new one at the end.
     pub fn set(&mut self, key: &str, value: &str) {
         match self.entries.iter_mut().find(|(k, _)| k == key) {
             Some((_, v)) => *v = value.to_string(),
@@ -92,18 +99,22 @@ impl Config {
         }
     }
 
+    /// The `devicetoken` entry.
     pub fn device_token(&self) -> Option<&str> {
         self.get("devicetoken")
     }
 
+    /// The `usertoken` entry.
     pub fn user_token(&self) -> Option<&str> {
         self.get("usertoken")
     }
 
+    /// Sets the `devicetoken` entry.
     pub fn set_device_token(&mut self, t: &str) {
         self.set("devicetoken", t);
     }
 
+    /// Sets the `usertoken` entry.
     pub fn set_user_token(&mut self, t: &str) {
         self.set("usertoken", t);
     }
@@ -129,6 +140,7 @@ impl Config {
         Ok(Config { entries })
     }
 
+    /// The config as `key: value` lines, in the order of the entries.
     pub fn to_text(&self) -> String {
         let mut s = String::new();
         for (k, v) in &self.entries {

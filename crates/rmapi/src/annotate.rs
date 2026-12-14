@@ -19,6 +19,7 @@ const PDF_SCALE: f64 = 72.0 / 226.0;
 /// Typed text size, in the tablet's units.
 const TEXT_SIZE: f64 = 34.0;
 
+/// What to draw and which pages to keep.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     /// Number the pages.

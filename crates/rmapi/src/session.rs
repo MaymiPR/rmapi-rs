@@ -39,10 +39,15 @@ impl Default for SessionOptions {
 
 /// A signed-in client with the library mirrored.
 pub struct Session {
+    /// The HTTP client, with the tokens.
     pub transport: Arc<Transport>,
+    /// The mirrored library tree.
     pub tree: Tree,
+    /// The folders and documents, as a file tree.
     pub files: FileTree,
+    /// Where the tree cache is saved.
     pub cache_path: PathBuf,
+    /// Parallel downloads while mirroring.
     pub concurrency: usize,
     /// The account's e-mail address, from the user token.
     pub user: String,
@@ -80,6 +85,7 @@ impl Session {
         Ok(())
     }
 
+    /// Writes the tree cache; a failure is logged, not returned.
     pub fn save_cache(&mut self) {
         if let Err(e) = self.tree.save(&self.cache_path) {
             log::warn!("cannot write the tree cache {}: {e}", self.cache_path.display());

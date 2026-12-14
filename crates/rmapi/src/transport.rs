@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use base64::Engine;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::config::Hosts;
 use crate::error::{Error, Result};
@@ -17,7 +17,9 @@ use crate::error::{Error, Result};
 /// The tokens a client holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tokens {
+    /// The device token, from pairing.
     pub device: String,
+    /// The user token, renewed from the device token.
     pub user: String,
 }
 
@@ -27,8 +29,11 @@ pub type TokenSink = Box<dyn Fn(&Tokens) + Send + Sync>;
 /// How often and how long to retry.
 #[derive(Debug, Clone, Copy)]
 pub struct RetryPolicy {
+    /// How many tries a request gets, the first one included.
     pub attempts: u32,
+    /// The wait before the first retry; it doubles each time.
     pub base: Duration,
+    /// The longest wait between two tries.
     pub max: Duration,
 }
 
@@ -41,22 +46,15 @@ impl Default for RetryPolicy {
 /// Settings for [`Transport::new`].
 #[derive(Default)]
 pub struct TransportOptions {
+    /// How requests are retried.
     pub retry: RetryPolicy,
     /// PEM file with the CA certificates to trust instead of the built-in roots.
     pub ca_file: Option<std::path::PathBuf>,
+    /// Called with the new tokens after a refresh.
     pub on_refresh: Option<TokenSink>,
 }
 
-/// The state of the library root on the server.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-pub struct RootInfo {
-    #[serde(default)]
-    pub hash: String,
-    #[serde(default)]
-    pub generation: i64,
-    #[serde(default, rename = "schemaVersion")]
-    pub schema_version: Option<i64>,
-}
+pub use crate::sync::RootInfo;
 
 #[derive(Serialize)]
 struct RootPut<'a> {
@@ -89,6 +87,7 @@ struct Reply {
 /// A client for one cloud.
 pub struct Transport {
     agent: ureq::Agent,
+    /// The hosts this client talks to.
     pub hosts: Hosts,
     tokens: RwLock<Tokens>,
     refresh_lock: Mutex<()>,
@@ -101,6 +100,7 @@ pub const DEVICE_DESC: &str = "desktop-linux";
 const USER_AGENT: &str = concat!("rmapi/", env!("CARGO_PKG_VERSION"));
 
 impl Transport {
+    /// Builds a client; fails when `ca_file` cannot be read or holds no PEM certificate.
     pub fn new(hosts: Hosts, tokens: Tokens, options: TransportOptions) -> Result<Arc<Transport>> {
         let mut cfg = ureq::Agent::config_builder()
             .http_status_as_error(false)
@@ -131,10 +131,12 @@ impl Transport {
         }))
     }
 
+    /// The tokens in use now.
     pub fn tokens(&self) -> Tokens {
         self.tokens.read().expect("token lock").clone()
     }
 
+    /// Replaces the tokens in use.
     pub fn set_tokens(&self, t: Tokens) {
         *self.tokens.write().expect("token lock") = t;
     }
