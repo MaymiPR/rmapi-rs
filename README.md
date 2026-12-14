@@ -20,8 +20,9 @@ Every command of the Go rmapi v0.0.35 is here, with the same names, flags and co
 ## Install
 
 Download the archive for your system from the [latest release](https://github.com/MaymiPR/rmapi-rs/releases/latest):
-Linux, macOS and Windows, each for x86-64 and arm64 (Apple silicon included). It holds one binary, `rmapi` or
-`rmapi.exe`; put it on your `PATH`. `SHA256SUMS` lists the checksums, and every archive has a build provenance
+Linux, macOS and Windows, each for x86-64 and arm64 (Apple silicon included). The Linux `musl` archives hold a
+static binary that runs on any distribution and in any container image, Alpine included. An archive holds one
+binary, `rmapi` or `rmapi.exe`; put it on your `PATH`. `SHA256SUMS` lists the checksums, and every archive has a build provenance
 attestation (`gh attestation verify <archive> -R MaymiPR/rmapi-rs`).
 
 Or build it with [Rust](https://www.rust-lang.org/tools/install) (stable):
@@ -47,10 +48,10 @@ config file and renews the user token by itself from then on. `rmapi reset` remo
 ```sh
 rmapi ls /                    # [d] folders, [f] files
 rmapi ls -l -t /Books         # long format, sorted by time
-rmapi -json ls /Books         # JSON, for scripts
+rmapi -json ls /Books         # JSON, for scripts; also the result of put, mkdir, mv, rm, get, geta, patch
 rmapi stat "/Books/A book"    # the entry's metadata as JSON
 rmapi find --tag work /       # everything tagged "work"; also --starred and a regular expression
-rmapi get "/Books/A book"     # A book.rmdoc in the current folder
+rmapi get "/Books/A book"     # A book.rmdoc in the current folder; --extract writes its files to a folder
 rmapi mget -i -o backup /     # the whole library as .rmdoc files, only what changed
 rmapi geta -p "/Books/A book" # A book-annotations.pdf: the PDF with strokes, highlights and typed text
 rmapi mkdir /Books/Papers     # a new folder
@@ -73,6 +74,27 @@ folder `/trash`.
 document's id, stay as they were; it is one commit.
 
 `-ni` makes a command fail instead of asking for a code, for scripts and timers.
+
+### Scripts
+
+With `-json`, `put`, `mkdir`, `patch`, `get` and `geta` print the entry as `ls` lists it, with its `path`; `get` and
+`geta` add the `file` they wrote (`get` also every path in `files`). `mv` prints the moved entries, and `rm` the removed
+ones, each with `purged`. Nothing else goes to stdout. `get --extract` writes a folder with the document's files as
+the cloud stores them (`<id>.metadata`, `<id>.content`, `<id>/<page id>.rm`), the layout of an unzipped `.rmdoc`.
+
+### Exit codes
+
+| Code | Means |
+|---|---|
+| 0 | done |
+| 1 | any other failure |
+| 2 | a wrong command, option or argument |
+| 3 | the path, id or file does not exist |
+| 4 | not paired, or the cloud refused the tokens: run `rmapi` without `-ni` to pair again |
+| 5 | other clients kept changing the library and nothing was written: run the command again |
+| 6 | the cloud could not be reached or answered with an error |
+
+The Go rmapi exits 1 on every failure.
 
 ## Configuration
 
@@ -146,6 +168,8 @@ Fixed so far:
   enlarges the page instead of being cut off ([ddvk/rmapi#83](https://github.com/ddvk/rmapi/issues/83)); and it
   leaves no `.zip` behind.
 - `put --tag` tags the new document ([ddvk/rmapi#82](https://github.com/ddvk/rmapi/pull/82)).
+- Failures exit with codes that say what failed, and `-json` covers what the write commands did (see Scripts).
+- `patch` replaces files inside a document, and `get --extract` writes them as plain files.
 
 Known limits of `geta`: typed text is drawn as plain paragraphs in Helvetica (headings, bold and lists are not
 styled, and characters outside Latin-1 show as `?`), templates are not drawn, and EPUB documents are not supported.
