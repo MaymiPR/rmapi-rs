@@ -58,6 +58,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- `geta`: without template files, lined, margin and grid pages are ruled as the tablet's own template files rule
+  them: the rows, the first line and the margin line in the tablet's places on every paper size.
 - `geta`: pencil and paintbrush strokes from software 3 no longer change width, or vanish, with the direction
   they were drawn in. Highlights lie under the text in their own colour, and a highlight of a colour id the
   palette does not know is yellow instead of grey. Highlights show their colour at full strength, and the

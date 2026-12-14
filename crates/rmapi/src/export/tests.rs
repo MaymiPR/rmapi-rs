@@ -300,7 +300,7 @@ fn typed_text_and_templates_reach_the_pdf() {
     assert_eq!(count("Blank"), 0);
     let (lines, grid) = (count("P Lines medium"), count("P Grid medium"));
     assert!((20..30).contains(&lines), "{lines} ruled lines");
-    assert!(grid > 50 && grid > count("P Grid large"));
+    assert!(grid > 35 && grid > count("P Grid large"), "{grid}");
     assert!(first_page(&render_pdf(&v6_notebook("dot.stroke", "P Dots S")).unwrap()).0.contains(" re f"));
     assert_eq!(count("Some planner nobody knows"), 0);
 }
@@ -564,4 +564,37 @@ fn content_page_lists() {
     let mut b = Archive::default();
     b.read_content(br#"{"pages":["x","y"],"textScale":1.5}"#);
     assert_eq!(b.pages, vec![("x".to_string(), Some(0)), ("y".to_string(), Some(1))]);
+}
+
+/// Without template files, lines and margins are ruled as the tablet's own files rule them: on a Paper Pro Move as
+/// its PDF export of "P Margin medium" shows (lines from 160, 78.7 apart, the margin at 158.85), on the first two
+/// tablets from 177.8 with the margin at 244.
+#[test]
+fn ruled_templates_follow_the_tablets_files() {
+    let ruled = |name: &str, w: f64, h: f64| {
+        let ops = template_ops(&Templates::none(), name, w, h, h, 1.0, h);
+        let mut rows = Vec::new();
+        let mut columns = Vec::new();
+        for l in ops.lines().filter(|l| l.ends_with(" l S")) {
+            let v: Vec<f64> = l.split(' ').take(5).filter_map(|x| x.parse().ok()).collect();
+            if v[1] == v[3] {
+                rows.push(h - v[1]);
+            } else {
+                columns.push(v[0]);
+            }
+        }
+        (rows, columns)
+    };
+    let (rows, columns) = ruled("P Margin medium", 820.0, 1458.3);
+    assert!((rows[0] - 160.0).abs() < 0.01 && (rows[1] - rows[0] - 78.7).abs() < 0.01, "{rows:?}");
+    assert_eq!(columns.len(), 1);
+    assert!((columns[0] - 158.85).abs() < 0.01, "{columns:?}");
+    let (rows, columns) = ruled("P Margin medium", 1404.0, 1872.0);
+    assert!((rows[0] - 177.8).abs() < 0.01 && (columns[0] - 244.0).abs() < 0.01, "{rows:?} {columns:?}");
+    let (rows, columns) = ruled("P Lines small", 1404.0, 1872.0);
+    assert!(rows[0].abs() < 0.01 && (rows[1] - 52.0).abs() < 0.01 && columns.is_empty(), "{rows:?}");
+    // a grid's columns lie on the square the template is laid on
+    let (rows, columns) = ruled("P Grid medium", 1404.0, 1872.0);
+    assert!((rows[1] - 78.3).abs() < 0.01, "{rows:?}");
+    assert!((columns[0] - (702.0f64 - 936.0).rem_euclid(78.3)).abs() < 0.01, "{columns:?}");
 }
