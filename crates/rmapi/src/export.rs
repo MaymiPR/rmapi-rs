@@ -516,6 +516,36 @@ fn paint_v6(t: Tool, p: &Point, base: Rgb) -> Paint {
     }
 }
 
+/// Smoothstep: 0 at `t` 0, 1 at `t` 1, flat at both ends.
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How much ink a point of a software 3 stroke leaves on the tablet's screen, 0 to 1. The tablet's own PDF export
+/// draws every pen opaque, so only [`svg_lines`] uses this.
+///
+/// The ballpoint (15) inks fully when pressed from 0.7 and slowly (stored speed below 5), and never less than half
+/// as lightly touched: `0.5 + 0.5 * smooth(p / 0.7)`. Moving fast takes up to a fifth of that away (`205 / 255` from
+/// speed 30).
+fn screen_ink(brush: i32, p: &Point) -> f64 {
+    let (pressure, speed) = (p.pressure.clamp(0.0, 1.0) as f64, p.speed.max(0.0) as f64);
+    match brush {
+        15 => {
+            let touch = if pressure <= 0.7 { 0.5 + 0.5 * smooth(pressure / 0.7) } else { 1.0 };
+            let pace = if speed < 5.0 {
+                1.0
+            } else if speed <= 30.0 {
+                (255.0 - 50.0 * smooth((speed - 5.0) / 25.0)) / 255.0
+            } else {
+                205.0 / 255.0
+            };
+            touch * pace
+        }
+        _ => 1.0,
+    }
+}
+
 /// Points painted with one setting, per tool: short runs follow pressure and tilt closely.
 fn run_length(t: Tool) -> usize {
     match t {
@@ -1312,8 +1342,9 @@ pub fn pdf_page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64)>> {
     Ok(doc.get_pages().into_values().map(|p| Shown::of(&doc, p).size()).collect())
 }
 
-/// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export. `tilted`
-/// says the points store the tilt of the pen (v3 and v5 pages), not the direction of the stroke.
+/// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export, and pens as
+/// light as the tablet's screen shows them ([`screen_ink`]). `tilted` says the points store the tilt of the pen (v3
+/// and v5 pages), not the direction of the stroke.
 pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
     let hex = |(r, g, b): Rgb| {
         format!("#{:02x}{:02x}{:02x}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
@@ -1356,8 +1387,10 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool) -> String {
         while from < line.points.len() {
             let to = from.saturating_add(step).saturating_add(1).min(line.points.len());
             let ink = paint(t, line, &line.points[from], tilted, base);
-            // graphite is drawn as a lighter solid line, as dark as its grain is dense
-            let opacity = ink.grain.map_or(1.0, |g| GRAIN_COVER[g]);
+            // graphite is drawn as a lighter solid line, as dark as its grain is dense; pens as light as the screen
+            // shows them
+            let shown = if tilted { 1.0 } else { screen_ink(line.brush, &line.points[from]) };
+            let opacity = ((ink.grain.map_or(1.0, |g| GRAIN_COVER[g]) * shown) * 1000.0).round() / 1000.0;
             s.push_str(&format!(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}/>\n",
                 path(&line.points[from..to]),

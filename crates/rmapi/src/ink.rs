@@ -141,8 +141,9 @@ pub fn read_strokes(page: &[u8]) -> Result<Vec<Stroke>> {
 
 /// The ink of a v6 page alone, as an SVG image of `frame` (in page units): for a notebook page its paper
 /// ([`Frame::of_page`]), for a PDF page the page ([`Frame::pdf_page`]), which shows the ink over an empty page of
-/// the PDF page's proportions. Strokes are drawn with the pen models of the PDF export; typed text and the
-/// template are not drawn.
+/// the PDF page's proportions. Strokes are drawn with the pen models of the PDF export, at the opacity the tablet's
+/// screen gives them by pressure and speed (the tablet's PDF export draws them opaque); typed text and the template
+/// are not drawn.
 pub fn svg(page: &[u8], frame: Frame) -> Result<String> {
     if lines::version(page) != Some(6) {
         return Err(Error::Invalid("the ink of .rm pages of version 6 is drawn as SVG".into()));
