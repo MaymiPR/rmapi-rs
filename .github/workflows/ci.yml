@@ -1,17 +1,21 @@
 # CI: builds rmapi and runs its tests on Linux, Windows and macOS (unit tests, the transport against a local HTTP
 # server, and the command line against a local sync server).
-# Trigger: pull requests and by hand. A pull request that changes only documents skips the test jobs; a skipped job
-# passes a required check. Runners: ubuntu-24.04 for "Code changed", then one test job per system.
+# Trigger: pull requests, pushes to main and by hand. A push to main saves the cargo caches that pull requests then
+# restore (a cache saved in a pull request is visible to that pull request alone). A pull request that changes only
+# documents skips the test jobs; a skipped job passes a required check. Runners: ubuntu-24.04 for "Code changed", then one test job per system.
 # Does not: lint (lint.yml does), talk to a real cloud, or publish anything.
 name: CI
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # a run on main always finishes, so it saves its cache
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -76,6 +80,8 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-test-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+          # a changed Cargo.lock starts from the last cache of this system instead of cold
+          restore-keys: cargo-test-${{ matrix.os }}-
 
       - name: Build
         run: cargo build --locked --all-targets
