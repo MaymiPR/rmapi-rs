@@ -145,6 +145,41 @@ pub fn tiny_pdf(pages: usize) -> Vec<u8> {
     save(doc).unwrap()
 }
 
+/// A one-page PDF of `w` x `h` points.
+fn sized_pdf(w: f64, h: f64) -> Vec<u8> {
+    let mut doc = Document::load_mem(&tiny_pdf(1)).unwrap();
+    let page = *doc.get_pages().values().next().unwrap();
+    doc.get_dictionary_mut(page).unwrap().set("MediaBox", vec![0.into(), 0.into(), Object::Real(w), Object::Real(h)]);
+    save(doc).unwrap()
+}
+
+#[test]
+fn v6_ink_on_a_pdf_is_at_226_units_an_inch() {
+    // measured on a Paper Pro Move's screen: a box drawn around a line of text on a page as large as the screen
+    // (260 x 463 pt), and the scene coordinates the tablet stored for it, x from the middle of the page
+    let content = br#"{"fileType":"pdf","formatVersion":2,"cPages":{"pages":[{"id":"p","idx":{"timestamp":"1:1","value":"ba"},"redir":{"timestamp":"1:2","value":0}}]}}"#;
+    let box_ = [(-378.1, 49.5), (-159.7, 49.5), (-159.7, 100.6), (-378.1, 100.6)];
+    let a = Archive::from_files(&files(&[
+        ("d.content", content.to_vec()),
+        ("d.pdf", sized_pdf(260.2205, 462.61417)),
+        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &box_).bytes()),
+    ]));
+    let (mb, ops) = pages_of(&render_pdf(&a).unwrap()).remove(0);
+    assert_eq!(mb, [0.0, 0.0, 260.2205, 462.61417], "nothing beyond the page");
+    // on the screen: the box from 35 to 290 px across, 58 to 117 px down the page (954 px = 260.22 pt)
+    for corner in ["9.65 446.84 m", "79.23 446.84 l", "79.23 430.56 l", "9.65 430.56 l"] {
+        assert!(ops.contains(corner), "{corner}: {ops}");
+    }
+    // the scale does not depend on the page: the middle of the top of an A4 page is x 0, y 0
+    let a4 = Archive::from_files(&files(&[
+        ("d.content", content.to_vec()),
+        ("d.pdf", sized_pdf(595.28, 841.89)),
+        ("d/p.rm", V6::new().line((0, 11), (1, 2), 17, 0, &[(0.0, 0.0), (226.0, 226.0)]).bytes()),
+    ]));
+    let (_, ops) = pages_of(&render_pdf(&a4).unwrap()).remove(0);
+    assert!(ops.contains("297.64 841.89 m\n369.64 769.89 l"), "one inch right and down: {ops}");
+}
+
 #[test]
 fn parses_v5_and_knows_its_versions() {
     let d = rm_v5(&[(17, &[(1.0, 2.0), (3.0, 4.0)]), (6, &[(0.0, 0.0)])]);
