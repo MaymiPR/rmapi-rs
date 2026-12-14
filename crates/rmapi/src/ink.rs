@@ -229,8 +229,8 @@ impl File {
     /// The number `author` writes as on this page, added to the page's authors when it is not one yet.
     fn author_number(&mut self, author: Uuid) -> Result<u8> {
         let mut authors = self.authors()?;
-        let le = author.to_bytes_le();
-        if let Some((n, _)) = authors.iter().find(|(_, u)| *u == le) {
+        let raw = *author.as_bytes();
+        if let Some((n, _)) = authors.iter().find(|(_, u)| *u == raw) {
             return u8::try_from(*n).map_err(|_| Error::Format("an author number of the page is too large".into()));
         }
         // above every author the page lists and every author number its ids use
@@ -242,7 +242,7 @@ impl File {
         if n > 255 {
             return Err(Error::Invalid("the page has too many authors".into()));
         }
-        authors.push((n, le));
+        authors.push((n, raw));
         let mut w = W::default();
         w.varuint(authors.len() as u64);
         for (n, id) in &authors {
@@ -523,7 +523,7 @@ pub fn blank_page(paper_w: u32, paper_h: u32, author: Uuid) -> Vec<u8> {
         w.varuint(1);
         w.sub(0, |w| {
             w.varuint(16);
-            w.d.extend(author.to_bytes_le());
+            w.d.extend(author.as_bytes());
             w.d.extend(1u16.to_le_bytes());
         });
     });
