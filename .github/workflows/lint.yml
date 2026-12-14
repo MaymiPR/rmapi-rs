@@ -1,17 +1,21 @@
 # Lint: the repository's text, workflows, shell scripts and Rust code. Markdown (markdownlint-cli2 0.24.1, config
 # .markdownlint-cli2.yaml), YAML (yamllint 1.38.0, config .yamllint.yaml), the workflows (actionlint 1.7.12 with
 # shellcheck), the shell scripts (shellcheck), and the Rust code (rustfmt and clippy). A warning fails the run.
-# Trigger: pull requests and by hand. Runners: two ubuntu-24.04 jobs.
+# Trigger: pull requests, pushes to main and by hand. A push to main saves the clippy cache that pull requests then
+# restore. Runners: two ubuntu-24.04 jobs.
 # Does not: run the tests (ci.yml does).
 name: Lint
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
   group: lint-${{ github.ref }}
-  cancel-in-progress: true
+  # a run on main always finishes, so it saves its cache
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -76,6 +80,8 @@ jobs:
             ~/.cargo/git
             target
           key: cargo-clippy-${{ hashFiles('Cargo.lock') }}
+          # a changed Cargo.lock starts from the last clippy cache instead of cold
+          restore-keys: cargo-clippy-
 
       - name: Format
         run: cargo fmt --check
