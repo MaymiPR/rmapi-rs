@@ -3,7 +3,7 @@
 # Trigger: pull requests, pushes to main and by hand. A push to main saves the cargo caches that pull requests then
 # restore (a cache saved in a pull request is visible to that pull request alone). A pull request that changes only
 # documents runs each test job on ubuntu-24.04 with its steps skipped, so the required "Test (<os>)" checks still
-# report. Runners: ubuntu-24.04 for "Code changed", then one test job per system.
+# report. Runners: ubuntu-24.04 for "Code changed", then one test job per system (macOS on macos-15-intel).
 # Does not: lint (lint.yml does), talk to a real cloud, or publish anything.
 name: CI
 
@@ -65,7 +65,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ needs.changes.outputs.code == 'true' && matrix.os || 'ubuntu-24.04' }}
+        include:
+          - runner: ubuntu-24.04
+            os: ubuntu-24.04
+          - runner: windows-2025
+            os: windows-2025
+          # macOS 15 on Intel: GitHub often cannot find a macOS arm64 runner within its queue limit, and the arm64
+          # build is checked when a release is made
+          - runner: macos-15-intel
+            os: macos-15
+    runs-on: ${{ needs.changes.outputs.code == 'true' && matrix.runner || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       CODE: ${{ needs.changes.outputs.code }}
@@ -86,9 +95,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: cargo-test-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+          key: cargo-test-${{ matrix.runner }}-${{ hashFiles('Cargo.lock') }}
           # a changed Cargo.lock starts from the last cache of this system instead of cold
-          restore-keys: cargo-test-${{ matrix.os }}-
+          restore-keys: cargo-test-${{ matrix.runner }}-
 
       - name: Build
         if: env.CODE == 'true'
