@@ -144,3 +144,57 @@ fn authors_are_stored_in_the_order_the_content_writes_them() {
     let authors = crate::lines::parse(&written).unwrap().authors;
     assert!(authors.contains(&(2, other.to_string())), "{authors:?}");
 }
+
+/// `page` with the strokes of its layer `layer` moved into a group of their own inside that layer, as software 3.29
+/// keeps strokes the owner grouped.
+fn nested(page: &[u8], layer: Id) -> Vec<u8> {
+    let mut f = File::parse(page).unwrap();
+    let (node, item) = ((0, 200), (0, 201));
+    let left = last_in(&items(&f), layer);
+    let id_bytes = |id: Id| {
+        let mut w = W::default();
+        w.id(1, id);
+        w.d
+    };
+    let (old, new) = (id_bytes(layer), id_bytes(node));
+    for b in f.blocks.iter_mut().filter(|b| b.head[3] == v6::BLOCK_LINE_ITEM && b.body.starts_with(&old)) {
+        b.body.splice(..old.len(), new.iter().copied());
+    }
+    let mut tree = W::default();
+    tree.id(1, node);
+    tree.id(2, v6::END);
+    tree.byte(3, 1);
+    tree.sub(4, |w| w.id(1, layer));
+    f.insert_after(&[BLOCK_SCENE_TREE], Block { head: [0, 1, 1, BLOCK_SCENE_TREE], body: tree.d });
+    let mut n = W::default();
+    n.id(1, node);
+    n.sub(2, |w| {
+        w.id(1, (0, 0));
+        w.sub(2, |w| w.string(""));
+    });
+    f.insert_after(&[v6::BLOCK_TREE_NODE], Block { head: [0, 1, 2, v6::BLOCK_TREE_NODE], body: n.d });
+    let mut g = W::default();
+    item_head(&mut g, &v6::Seq { parent: layer, id: item, left, right: v6::END }, 0);
+    g.sub(6, |w| {
+        w.d.push(v6::ITEM_GROUP);
+        w.id(2, node);
+    });
+    f.insert_after(&[v6::BLOCK_GROUP_ITEM], Block { head: [0, 1, 1, v6::BLOCK_GROUP_ITEM], body: g.d });
+    f.bytes()
+}
+
+#[test]
+fn strokes_in_a_group_inside_the_layer_are_replaced_too() {
+    let page = blank_page(820, 1458, author(1));
+    let two = [stroke(17, &[(0.0, 0.0), (10.0, 10.0)]), stroke(15, &[(5.0, 5.0), (20.0, 20.0)])];
+    let flat = write_strokes(&page, "Layer 1", &two, author(1)).unwrap();
+    let grouped = nested(&flat, (0, 11));
+    let read = read_strokes(&grouped).unwrap();
+    assert!(read.len() == 2 && read.iter().all(|s| s.layer == "Layer 1"), "{read:?}");
+    // emptying the layer takes the grouped strokes off too
+    assert!(read_strokes(&write_strokes(&grouped, "Layer 1", &[], author(7)).unwrap()).unwrap().is_empty());
+    // and writing it replaces them
+    let out = write_strokes(&grouped, "Layer 1", &[stroke(2, &[(1.0, 1.0), (2.0, 2.0)])], author(7)).unwrap();
+    let read = read_strokes(&out).unwrap();
+    assert_eq!(read.iter().map(|s| (s.layer.as_str(), s.tool)).collect::<Vec<_>>(), [("Layer 1", 2)]);
+}
