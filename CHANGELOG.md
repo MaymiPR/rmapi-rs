@@ -80,6 +80,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- `ink::write_strokes` replaces the strokes in groups inside the layer too, as software 3.29 keeps grouped strokes,
+  so emptying a layer takes all of its handwriting off.
 - `geta` and `ink::svg` draw a yellow highlight yellow again, not black: software 3.29 stores opaque black as the
   exact colour of a text highlight in a colour of the palette, so the stored colour now counts only for colour id 9
   and for ids the palette does not hold.

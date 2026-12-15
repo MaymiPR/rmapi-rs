@@ -7,7 +7,7 @@
 //! units an inch (the rule [`crate::export`] draws with).
 //!
 //! [`write_strokes`] puts strokes in a layer of their own and keeps every other byte of the page. Writing to the
-//! same layer again replaces what it held, so carrying strokes twice does not double them. The page stays a page
+//! same layer again replaces what it held, groups inside it included, so carrying strokes twice does not double them. The page stays a page
 //! the tablet merges as its own:
 //! - New items get ids of an author of their own, with counters above every id on the page, so they never clash
 //!   with the tablet's.
@@ -254,7 +254,7 @@ fn line_value(w: &mut W, s: &Stroke) {
 
 /// Writes `strokes` into the layer labelled `layer` of the v6 page `page`, as `author`, and returns the new page.
 ///
-/// What the layer held is replaced (left as deleted items); every other block of the page stays as it was, byte for
+/// What the layer held is replaced (left as deleted items), strokes in groups inside it too; every other block of the page stays as it was, byte for
 /// byte, apart from the list of authors, which gains `author`. A page without such a layer gets one, above the
 /// others. Each stroke's own `layer` is not used. Fails on a page that is not a v6 page.
 pub fn write_strokes(page: &[u8], layer: &str, strokes: &[Stroke], author: Uuid) -> Result<Vec<u8>> {
@@ -274,8 +274,19 @@ pub fn write_strokes(page: &[u8], layer: &str, strokes: &[Stroke], author: Uuid)
         .find(|node| labels.get(node).is_some_and(|l| l == layer));
     let group = match existing {
         Some(node) => {
+            // the layer and the groups inside it, at any depth (software 3.29 keeps grouped strokes in a group of
+            // their own inside the layer)
+            let mut held = vec![node];
+            while let Some(more) = found
+                .iter()
+                .filter(|p| held.contains(&p.seq.parent))
+                .filter_map(|p| p.value.filter(|v| v.0 == v6::ITEM_GROUP).and_then(|v| v.1))
+                .find(|child| !held.contains(child))
+            {
+                held.push(more);
+            }
             // the strokes the layer holds become tombstones, as the tablet deletes them
-            for p in found.iter().filter(|p| p.seq.parent == node && p.value.is_some()) {
+            for p in found.iter().filter(|p| held.contains(&p.seq.parent) && p.value.is_some()) {
                 let mut w = W::default();
                 item_head(&mut w, &p.seq, 1);
                 f.blocks[p.block].body = w.d;
