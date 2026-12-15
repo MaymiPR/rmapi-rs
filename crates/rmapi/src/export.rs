@@ -385,13 +385,20 @@ const PALETTE: [u32; 17] = [
 /// highlighter's yellow.
 const HIGHLIGHT_DEFAULT: usize = 3;
 
+/// The exact colour stored with a stroke or a highlight, where it is the colour the tablet shows: for colour id 9,
+/// the colour tablets' "any colour", and for an id the palette does not hold. With a colour of the palette the
+/// stored value is not the colour: software 3.29 stores opaque black with a yellow (id 3) text highlight.
+fn own_rgb(line: &Line) -> Option<[u8; 3]> {
+    line.rgb.filter(|_| line.color == 9 || line.color < 0 || line.color as usize >= PALETTE.len())
+}
+
 /// The colour a stroke is drawn in: the one stored with it (colour id 9, which tablets use for every highlight),
 /// else the tablet's palette. A highlighter of colour 0 is yellow, as on the tablet. A colour id beyond the palette
 /// is black, as on the tablet, except for a highlighter, which stays yellow instead of hiding the page. Black at a
 /// quarter strength (8) is, on a pen that writes, the grey it leaves on white.
 fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
     let id = line.color.max(0) as usize;
-    let argb = match line.rgb {
+    let argb = match own_rgb(line) {
         Some([r, g, b]) => return (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0),
         None if highlighter && (id == 0 || id == 9 || id >= PALETTE.len()) => PALETTE[HIGHLIGHT_DEFAULT],
         None if id >= PALETTE.len() => PALETTE[0],
@@ -410,7 +417,7 @@ fn pen_rgb(line: &Line, highlighter: bool) -> Rgb {
 /// Whether a highlighter's colour is laid over the page at its own strength (the palette's black at a quarter, id 8),
 /// as the tablet draws it, instead of darkening the page.
 fn lays_over(line: &Line) -> bool {
-    line.rgb.is_none() && line.color == 8
+    own_rgb(line).is_none() && line.color == 8
 }
 
 /// Mixes a colour towards white: `ink` 1 keeps it, 0 leaves `least` of it.
@@ -693,7 +700,7 @@ fn stroke_ops(line: &Line, m: &Map, tilted: bool, s: &mut String) {
         let (r, g, b) = pen_rgb(line, true);
         let mean = line.points.iter().map(|p| p.width as f64).sum::<f64>() / line.points.len() as f64;
         // a shader of a chosen colour stores its opacity with it (a Paper Pro Move draws 128 at half)
-        let (gs, cap) = match (t, line.rgb.and(line.alpha)) {
+        let (gs, cap) = match (t, own_rgb(line).and(line.alpha)) {
             (Tool::Shader, Some(a)) => (format!("RmA{}", ((a as f64 / 255.0 * 16.0).round() as u8).clamp(1, 16)), 1),
             (Tool::Shader, None) => ("RmShade".to_string(), 1),
             _ if lays_over(line) => ("RmOver".to_string(), 0),
@@ -1493,7 +1500,7 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
             };
             let over = t == Tool::Highlighter && lays_over(line);
             let opacity = pace
-                * match (t, line.rgb.and(line.alpha)) {
+                * match (t, own_rgb(line).and(line.alpha)) {
                     (Tool::Shader, Some(a)) => a as f64 / 255.0,
                     (Tool::Shader, None) => 0.25,
                     _ if over => (PALETTE[8] >> 24) as f64 / 255.0,
