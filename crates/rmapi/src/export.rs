@@ -565,15 +565,26 @@ fn follow(at: &[(f64, f64)], x: f64) -> f64 {
 ///   below `a` ([`noise_cover`]): half the band at the lightest touch, 95% when pressed but fast.
 /// - The ballpoint of software 2 (2, and 24, drawn as it) is solid when pressed from 0.8; below, its stipple mask
 ///   drops about 8% of the band.
+/// - The paintbrush (12) inks `smooth(p / 0.7)`, full from pressure 0.7, and moving fast takes up to 135 / 255 of
+///   that away (from speed 30).
+/// - The marker (16) inks fully below speed 3 and loses up to two fifths of it by speed 100. The marker of software 2
+///   (3) drops about 8% of the band through its stipple mask when moved slowly (speed 10 at most) and pressed below
+///   0.9.
 fn screen_ink(brush: i32, p: &Point) -> f64 {
     let (pressure, speed) = (p.pressure.clamp(0.0, 1.0) as f64, p.speed.max(0.0) as f64);
     match brush {
+        12 => {
+            let touch = if pressure <= 0.7 { smooth(pressure / 0.7) } else { 1.0 };
+            touch * (255.0 - 135.0 * smooth((speed - 5.0) / 25.0)) / 255.0
+        }
+        16 => 1.0 - 0.4 * smooth((speed - 3.0) / 97.0),
         15 => {
             let touch = if pressure <= 0.7 { 0.5 + 0.5 * smooth(pressure / 0.7) } else { 1.0 };
             let pace = (255.0 - 50.0 * smooth((speed - 5.0) / 25.0)) / 255.0;
             noise_cover(255.0 * touch * pace)
         }
         2 | 24 if pressure < 0.8 => STIPPLE,
+        3 if speed <= 10.0 && pressure < 0.9 => STIPPLE,
         _ => 1.0,
     }
 }
@@ -581,6 +592,17 @@ fn screen_ink(brush: i32, p: &Point) -> f64 {
 /// The share of pixels the stipple mask of the ballpoint and marker of software 2 inks (the mean of its four
 /// variants, 91% to 94%).
 const STIPPLE: f64 = 0.924;
+
+/// The share of the stored width a point of a stroke covers on the tablet's screen, for the pens whose
+/// screen width differs from the PDF export's: the paintbrush (12) narrows to 0.7 of it between speeds 5 and 50,
+/// whatever the pressure; a marker (3 and 16) covers all of it. Others: `None`, the PDF export's width.
+fn screen_width(brush: i32, p: &Point) -> Option<f64> {
+    match brush {
+        12 => Some(1.0 - 0.3 * smooth((p.speed as f64 - 5.0) / 45.0)),
+        3 | 16 => Some(1.0),
+        _ => None,
+    }
+}
 
 /// Points painted with one setting, per tool: short runs follow pressure and tilt closely.
 fn run_length(t: Tool) -> usize {
@@ -1425,13 +1447,23 @@ pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
             let ink = paint(t, line, &line.points[from], tilted, base);
             // graphite is drawn as a lighter solid line, as dark as its grain is dense; pens as light as the screen
             // shows them
-            let shown = if tilted || !screen { 1.0 } else { screen_ink(line.brush, &line.points[from]) };
-            let opacity = ((ink.grain.map_or(1.0, |g| GRAIN_COVER[g]) * shown) * 1000.0).round() / 1000.0;
+            let at = &line.points[from];
+            let (shown, screen) = if tilted || !screen {
+                (1.0, None)
+            } else {
+                (screen_ink(line.brush, at), screen_width(line.brush, at))
+            };
+            // where the screen has its own width it has no grain either: the pen is a lighter solid line
+            let (width, grain) = match screen {
+                Some(k) => (k * at.width as f64, None),
+                None => (ink.width, ink.grain),
+            };
+            let opacity = ((grain.map_or(1.0, |g| GRAIN_COVER[g]) * shown) * 1000.0).round() / 1000.0;
             s.push_str(&format!(
                 "<path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"{}/>\n",
                 path(&line.points[from..to]),
                 hex(ink.color),
-                ink.width.clamp(0.8, 100.0),
+                width.clamp(0.8, 100.0),
                 if opacity < 1.0 { format!(" stroke-opacity=\"{opacity}\"") } else { String::new() }
             ));
             if to == line.points.len() {
