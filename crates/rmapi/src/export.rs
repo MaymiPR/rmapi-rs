@@ -599,6 +599,11 @@ fn follow(at: &[(f64, f64)], x: f64) -> f64 {
 ///   (3) drops about 8% of the band through its stipple mask when moved slowly (speed 10 at most) and pressed below
 ///   0.9.
 /// - The shader (23) shades fully below speed 2 and loses a fifth of it from speed 10.
+/// - The pencil (14) and the mechanical pencil (13) let ink through where their grain noise is below
+///   `35 + 165 * p`: a fifth of the band at pressure 0.4, 83% at 0.7, all of it from about 0.95 ([`PENCIL_COVER`]).
+///   A mechanical pencil stores pressures from 0.7, so it is always dense.
+/// - The pencil of software 2 (1) draws through one of three masks by pressure: 14% of the band below 0.75, 50%
+///   below 0.9, 66% above; its mechanical pencil (7) always through the densest.
 fn screen_ink(brush: i32, p: &Point) -> f64 {
     let (pressure, speed) = (p.pressure.clamp(0.0, 1.0) as f64, p.speed.max(0.0) as f64);
     match brush {
@@ -615,6 +620,10 @@ fn screen_ink(brush: i32, p: &Point) -> f64 {
         }
         2 | 24 if pressure < 0.8 => STIPPLE,
         3 if speed <= 10.0 && pressure < 0.9 => STIPPLE,
+        13 | 14 => follow(&PENCIL_COVER, pressure),
+        1 if pressure < 0.75 => 0.140,
+        1 if pressure < 0.9 => 0.504,
+        1 | 7 => 0.661,
         _ => 1.0,
     }
 }
@@ -623,13 +632,30 @@ fn screen_ink(brush: i32, p: &Point) -> f64 {
 /// variants, 91% to 94%).
 const STIPPLE: f64 = 0.924;
 
+/// The share of a software 3 pencil's band its grain inks on the tablet's screen, by pressure (from the noise's
+/// distribution; the band's edges are sparser still).
+const PENCIL_COVER: [(f64, f64); 11] = [
+    (0.0, 0.0),
+    (0.1, 0.0),
+    (0.2, 0.02),
+    (0.3, 0.07),
+    (0.4, 0.21),
+    (0.5, 0.40),
+    (0.6, 0.64),
+    (0.7, 0.83),
+    (0.8, 0.94),
+    (0.9, 0.99),
+    (1.0, 1.0),
+];
+
 /// The share of the stored width a point of a stroke covers on the tablet's screen, for the pens whose
 /// screen width differs from the PDF export's: the paintbrush (12) narrows to 0.7 of it between speeds 5 and 50,
-/// whatever the pressure; a marker (3 and 16) covers all of it. Others: `None`, the PDF export's width.
+/// whatever the pressure; a marker and a pencil (1, 3, 7, 13, 14, 16) cover all of it, their grain thinning
+/// the ink ([`screen_ink`]), not the width. Others: `None`, the PDF export's width.
 fn screen_width(brush: i32, p: &Point) -> Option<f64> {
     match brush {
         12 => Some(1.0 - 0.3 * smooth((p.speed as f64 - 5.0) / 45.0)),
-        3 | 16 => Some(1.0),
+        1 | 3 | 7 | 13 | 14 | 16 => Some(1.0),
         _ => None,
     }
 }
