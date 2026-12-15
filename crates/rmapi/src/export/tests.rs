@@ -395,9 +395,9 @@ fn tools_have_their_character() {
     assert!(ext_gstates().get(b"RmA8").is_ok());
     // a calligraphy pen is as wide as the tablet stores it, whatever the pressure
     assert_eq!(widths(&stroke(21)).len(), 1, "{}", stroke(21));
-    // colours as a Paper Pro Move draws them
+    // colours from the tablet's palette
     let red = Line { brush: 17, color: 7, rgb: None, alpha: None, id: None, scale: 2.0, points: vec![] };
-    assert_eq!(pen_rgb(&red, false), (1.0, 0.0, 0.0));
+    assert_eq!(pen_rgb(&red, false), (194.0 / 255.0, 49.0 / 255.0, 50.0 / 255.0));
     assert!(stroke(6).is_empty() && stroke(8).is_empty());
     // consecutive runs share a point: no gaps in the line
     let runs: Vec<&str> = ball.split("S\n").collect();
@@ -504,11 +504,27 @@ fn highlights_lie_under_the_text_in_their_colour() {
         stroke_ops(&line, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), false, &mut s);
         s
     };
-    // the stored colour wins; a colour id the palette does not know stays yellow, not grey
+    // the stored colour wins; the tablet's palette, its yellow when there is no colour or one the palette does not
+    // hold (not grey or black)
     assert!(hl(9, Some([255, 195, 140])).contains("1.000 0.765 0.549 RG"), "{}", hl(9, Some([255, 195, 140])));
-    for id in [0, 3, 9, 13, 14, 20] {
-        assert!(hl(id, None).contains("0.984 0.969 0.098 RG"), "colour {id}: {}", hl(id, None));
+    for id in [0, 3, 9, 20] {
+        assert!(hl(id, None).contains("/RmHighlight gs 0 J 1.000 0.929 0.459 RG"), "colour {id}: {}", hl(id, None));
     }
+    assert!(hl(13, None).contains("0.980 0.906 0.098 RG") && hl(14, None).contains("0.745 0.918 0.996 RG"));
+    // the palette's quarter-strength black is laid over the page, not darkening it
+    assert!(hl(8, None).contains("/RmOver gs 0 J 0.000 0.000 0.000 RG"), "{}", hl(8, None));
+    let line8 = |brush| Line { brush, color: 8, rgb: None, alpha: None, id: None, scale: 1.0, points: vec![] };
+    let svg = svg_lines(
+        &[Line { points: (0..3).map(|i| Point { x: i as f32, ..Default::default() }).collect(), ..line8(18) }],
+        false,
+        true,
+    );
+    assert!(
+        svg.contains("stroke=\"#000000\"") && svg.contains("stroke-opacity=\"0.25\"") && !svg.contains("darken"),
+        "{svg}"
+    );
+    // a writing pen in that colour leaves the grey it shows on white
+    assert_eq!(pen_rgb(&line8(17), false), (191.0 / 255.0, 191.0 / 255.0, 191.0 / 255.0));
     let g = ext_gstates();
     // on white a highlight shows its colour at full strength, as the tablet draws it
     let d = g.get(b"RmHighlight").unwrap().as_dict().unwrap();
@@ -842,4 +858,23 @@ fn brushes_and_markers_are_as_the_tablets_screen_shows_them() {
     let page = Page { version: 6, lines: vec![line(16, 0.5)], ..Default::default() };
     let ops = draw_ops(&page, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free());
     assert!(ops.contains(&format!("{:.2} w", 7.5 / crate::ink::UNITS_PER_POINT)), "{ops}");
+}
+
+/// A shader of software 3 shades fully when moved slowly and a fifth less when fast, on the tablet's screen.
+#[test]
+fn shaders_lighten_when_fast_on_screen() {
+    let line = |speed: f32| Line {
+        brush: 23,
+        color: 9,
+        rgb: Some([0, 0, 0]),
+        alpha: Some(255),
+        id: None,
+        scale: 2.0,
+        points: (0..4)
+            .map(|i| Point { x: i as f32 * 10.0, y: 0.0, speed, width: 30.0, tilt: 0.0, pressure: 0.5 })
+            .collect(),
+    };
+    assert!(svg_lines(&[line(1.0)], false, true).contains("stroke-opacity=\"1.00\""));
+    assert!(svg_lines(&[line(6.0)], false, true).contains("stroke-opacity=\"0.90\""));
+    assert!(svg_lines(&[line(40.0)], false, true).contains("stroke-opacity=\"0.80\""));
 }
