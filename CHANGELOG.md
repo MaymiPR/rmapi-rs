@@ -80,6 +80,9 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- `geta` and `ink::svg` draw a yellow highlight yellow again, not black: software 3.29 stores opaque black as the
+  exact colour of a text highlight in a colour of the palette, so the stored colour now counts only for colour id 9
+  and for ids the palette does not hold.
 - `geta` and `export::render` draw the ink of a PDF page turned by `/Rotate` (on the page or inherited) where the
   tablet showed it, and an export of the ink alone keeps the turn on its blank pages. `export::pdf_page_sizes` gives
   the size a viewer shows, turned: a 612 x 792 page turned a quarter is 792 wide.

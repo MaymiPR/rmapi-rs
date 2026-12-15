@@ -511,6 +511,21 @@ fn highlights_lie_under_the_text_in_their_colour() {
         assert!(hl(id, None).contains("/RmHighlight gs 0 J 1.000 0.929 0.459 RG"), "colour {id}: {}", hl(id, None));
     }
     assert!(hl(13, None).contains("0.980 0.906 0.098 RG") && hl(14, None).contains("0.745 0.918 0.996 RG"));
+    // the colour stored with a colour of the palette is not the colour: software 3.29 stores opaque black with a
+    // yellow text highlight, which the tablet shows yellow
+    assert!(hl(3, Some([0, 0, 0])).contains("/RmHighlight gs 0 J 1.000 0.929 0.459 RG"), "{}", hl(3, Some([0, 0, 0])));
+    assert!(hl(20, Some([255, 195, 140])).contains("1.000 0.765 0.549 RG"), "an id beyond the palette keeps its own");
+    let rect = |color: i32, rgb: Option<[u8; 3]>| {
+        let r = crate::lines::Rect { x: 0.0, y: 0.0, w: 100.0, h: 20.0, color, rgb };
+        let page = Page { version: 6, rects: vec![r], ..Default::default() };
+        draw_ops(&page, &Map::new(0.0, 0.0, 445.0, 594.0, Paper::CLASSIC), Fonts::free())
+    };
+    let snapped = rect(3, Some([0, 0, 0]));
+    assert!(
+        snapped.contains("/RmHighlight gs 1.000 0.929 0.459 rg") && !snapped.contains("0.000 0.000 0.000 rg"),
+        "{snapped}"
+    );
+    assert!(rect(9, Some([255, 195, 140])).contains("1.000 0.765 0.549 rg"));
     // the palette's quarter-strength black is laid over the page, not darkening it
     assert!(hl(8, None).contains("/RmOver gs 0 J 0.000 0.000 0.000 RG"), "{}", hl(8, None));
     let line8 = |brush| Line { brush, color: 8, rgb: None, alpha: None, id: None, scale: 1.0, points: vec![] };
