@@ -4,7 +4,7 @@ User-facing changes per version, newest first. `## Unreleased` collects the next
 `### New`, `### Improved`, `### Fixed`, `### Known issues`, each only when it has content. The history of the Go
 rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/master/CHANGELOG.md).
 
-## Unreleased
+## 0.1.0
 
 ### New
 
