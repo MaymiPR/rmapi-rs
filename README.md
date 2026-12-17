@@ -44,6 +44,19 @@ Enter one-time code (go to https://my.remarkable.com/device/browser/connect):
 Open that page, sign in, and type the 8-character code it shows. rmapi stores the device token it gets in its
 config file and renews the user token by itself from then on. `rmapi reset` removes the config file.
 
+### A self-hosted cloud
+
+Point rmapi at the server before the first command, either for one run or in the config file (see Configuration):
+
+```sh
+RMAPI_HOST=https://cloud.example.com rmapi ls /
+```
+
+The prompt then names that server's page instead of my.remarkable.com. On rmfakecloud-rs, **Devices** in the web UI
+shows the one-time code; on rmfakecloud, its web UI's code page. Pair once; later runs need `RMAPI_HOST` (or the
+hosts in the config file) every time, because the tokens belong to that server. A server with a certificate from
+its own CA needs `cafile` in the config file or `RMAPI_CA_FILE`.
+
 ## Use
 
 ```sh
