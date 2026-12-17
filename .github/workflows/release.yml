@@ -2,7 +2,9 @@
 # and arm64, checks that each one runs, and publishes them as a GitHub release with checksums and build provenance attestations.
 # Trigger: a pushed tag vx.y.z (publishes the release), and by hand (builds and checks; the archives are kept as run
 # artifacts, nothing is published).
-# Runners: one native runner per system and architecture, so no binary is cross-compiled or run under emulation.
+# Runners: one native runner per system and architecture, except Apple silicon: GitHub often finds no macOS arm64
+# runner within its queue limit, so that binary is built on macos-15-intel by Apple's own toolchain and its
+# architecture is checked instead of running it.
 # Does not: publish a tag that differs from the version in Cargo.toml, cancel a running release, or use a secret
 # other than the run's own token.
 name: Build and release
@@ -77,7 +79,8 @@ jobs:
           - target: x86_64-apple-darwin
             runner: macos-15-intel
           - target: aarch64-apple-darwin
-            runner: macos-15
+            runner: macos-15-intel
+            cross: true
           - target: x86_64-pc-windows-msvc
             runner: windows-2025
           - target: aarch64-pc-windows-msvc
@@ -113,7 +116,15 @@ jobs:
       - name: Build
         run: cargo build --locked --release --target "$TARGET"
 
+      - name: The binary is for Apple silicon
+        if: matrix.cross
+        run: |
+          info=$(file "target/$TARGET/release/rmapi")
+          echo "$info"
+          grep -q 'Mach-O 64-bit executable arm64' <<< "$info" || { echo "::error::not an arm64 binary"; exit 1; }
+
       - name: The binary runs
+        if: ${{ !matrix.cross }}
         run: |
           exe="target/$TARGET/release/rmapi"
           [ -f "$exe.exe" ] && exe="$exe.exe"
