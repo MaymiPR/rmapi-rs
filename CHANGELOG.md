@@ -55,6 +55,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Improved
 
+- `geta` draws the template of a landscape page, across the page as the tablet shows it, from the name for
+  lines, grids and dots or from the tablet's own landscape `.template` files.
 - `ink::svg` draws ballpoints as the tablet's screen shows them: a software 3 ballpoint's grain thins out from full
   ink at pressure 0.7 to half the line at the lightest touch, and to 95% when moved fast; a software 2 ballpoint
   loses about 8% below pressure 0.8. `ink::svg_with` with `Look::Pdf` keeps the look of the PDF export, which stays

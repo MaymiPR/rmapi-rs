@@ -153,18 +153,15 @@ impl Templates {
         hexagon(name).is_some() || self.load(name).is_some()
     }
 
-    /// Draws the template `name` for a portrait screen of `width` x `screen_h`, covering the page down to `height`
-    /// (a page can be longer than the screen). None: no such template here, or a landscape template.
+    /// Draws the template `name` for a screen of `width` x `screen_h`, covering the page down to `height` (a page
+    /// can be longer than the screen). A landscape page passes its turned view, wider than high. None: no such
+    /// template here.
     pub fn render(&self, name: &str, width: f64, screen_h: f64, height: f64) -> Option<Drawn> {
         let view = View(0.0, width, 0.0, height.max(screen_h));
         if let Some((side, x, y)) = hexagon(name) {
             return Some(hexagons(side, width / 2.0 + x, y, view));
         }
         let t = self.load(name)?;
-        if t.get("orientation").and_then(Value::as_str) == Some("landscape") {
-            log::info!("page template {name:?} is a landscape template, which is not drawn yet");
-            return None;
-        }
         let names = names_of(&t, width, screen_h);
         let mut cx = Ctx { view, out: Drawn::default(), budget: 200_000 };
         let items = t.get("items").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
@@ -708,6 +705,20 @@ pub(crate) mod tests {
         assert!(!t.known("../Test lines"));
         assert!(t.render("Test lines", 1404.0, 1872.0, 1872.0).is_some_and(|d| d.shapes.len() > 20));
         assert!(t.list().iter().any(|(n, _)| n == "Test lines"));
+        // a landscape template is drawn across its turned view, wider than high
+        let mut wide = lines_template();
+        wide["orientation"] = "landscape".into();
+        std::fs::write(dir.path().join("LS Test lines.template"), serde_json::to_vec(&wide).unwrap()).unwrap();
+        let d = t.render("LS Test lines", 1872.0, 1404.0, 1404.0).unwrap();
+        let rows: Vec<(f64, f64)> = d
+            .shapes
+            .iter()
+            .filter_map(|s| match s.segs.as_slice() {
+                [Seg::M(_, y), Seg::L(x, _), ..] => Some((*x, *y)),
+                _ => None,
+            })
+            .collect();
+        assert!(rows.len() > 10 && rows.iter().all(|(x, y)| *x == 1872.0 && *y <= 1404.0 + 70.0), "{rows:?}");
         assert!(Templates::none().known("P Hexagon medium"));
         assert!(!Templates::none().known("Test lines"));
         let hex = Templates::none().render("P Hexagon medium", 1404.0, 1872.0, 1872.0).unwrap();

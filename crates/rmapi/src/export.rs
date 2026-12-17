@@ -1214,12 +1214,15 @@ fn sheet(
     landscape: bool,
 ) -> (f64, f64, String, Map) {
     let (mut w, mut h) = paper.sheet();
-    let mut ops = String::new();
+    let mut ops;
     if landscape {
         (w, h) = (h, w);
         let m = Map::new(0.0, 0.0, w, h, paper);
+        // the template lies in the turned view: the paper's long side across, as the tablet shows it
+        let scale = w / paper.h;
+        ops = template_ops(templates, template, paper.h, paper.w, paper.w, scale, h);
         if let Some(p) = drawn {
-            ops = draw_ops(p, &m, fonts);
+            ops.push_str(&draw_ops(p, &m, fonts));
         }
         (w, h, ops, m)
     } else {
