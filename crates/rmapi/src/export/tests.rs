@@ -272,6 +272,18 @@ fn landscape_pages_turn_the_ink() {
     );
 }
 
+#[test]
+fn landscape_pages_have_their_template() {
+    let (w, h, ops, _) = sheet(&Templates::none(), Fonts::free(), "LS Lines medium", Paper::CLASSIC, None, true);
+    assert!(w > h, "{w} x {h}");
+    // ruled lines across the whole wide sheet, as the tablet shows them in landscape
+    let across = format!("0.00 {:.2} m {w:.2} {:.2} l S", h - 10.0, h - 10.0);
+    let rows: Vec<&str> = ops.lines().filter(|l| l.starts_with("0.00 ") && l.contains(&format!(" {w:.2} "))).collect();
+    assert!(ops.contains("0.78 0.78 0.78 RG") && rows.len() > 10, "{across} {}", &ops[..ops.len().min(400)]);
+    let (_, _, blank, _) = sheet(&Templates::none(), Fonts::free(), "Blank", Paper::CLASSIC, None, true);
+    assert!(!blank.contains(" l S"));
+}
+
 fn v6_notebook(fixture: &str, template: &str) -> Archive {
     let mut a = Archive { pages: vec![("p".into(), Some(0))], ..Default::default() };
     a.rm.insert(

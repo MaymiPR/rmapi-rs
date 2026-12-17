@@ -221,7 +221,7 @@ Fixed so far:
 - Failures exit with codes that say what failed, and `-json` covers what the write commands did (see Scripts).
 - `patch` replaces files inside a document, and `get --extract` writes them as plain files.
 
-Known limits of `geta`: landscape templates are not drawn, and an EPUB without its PDF is drawn on blank sheets.
+Known limit of `geta`: an EPUB without its PDF is drawn on blank sheets.
 The tablet's templates are not part of this project: copy them from `/usr/share/remarkable/templates` on the
 tablet.
 
