@@ -163,7 +163,7 @@ impl Templates {
         }
         let t = self.load(name)?;
         let names = names_of(&t, width, screen_h);
-        let mut cx = Ctx { view, out: Drawn::default(), budget: 200_000 };
+        let mut cx = Ctx { view, out: Drawn::default(), budget: BUDGET };
         let items = t.get("items").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
         match draw_items(items, &names, 0.0, 0.0, &mut cx) {
             Ok(()) => Some(cx.out),
@@ -184,15 +184,20 @@ pub fn valid_name(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
-/// Checks a template file's text: JSON with a list of items.
+/// Checks a template file's text: JSON with a list of items that draws on a portrait page within the budget.
 pub fn validate(data: &[u8]) -> crate::error::Result<()> {
-    let v: Value =
-        serde_json::from_slice(data).map_err(|e| crate::error::Error::Invalid(format!("not a template: {e}")))?;
-    if !v.get("items").is_some_and(Value::is_array) {
-        return Err(crate::error::Error::Invalid("not a template: it has no \"items\"".into()));
-    }
-    Ok(())
+    let bad = |e: String| crate::error::Error::Invalid(format!("not a template: {e}"));
+    let v: Value = serde_json::from_slice(data).map_err(|e| bad(e.to_string()))?;
+    let Some(items) = v.get("items").and_then(Value::as_array) else {
+        return Err(bad("it has no \"items\"".into()));
+    };
+    let (w, h) = (1404.0, 1872.0);
+    let mut cx = Ctx { view: View(0.0, w, 0.0, h), out: Drawn::default(), budget: BUDGET };
+    draw_items(items, &names_of(&v, w, h), 0.0, 0.0, &mut cx).map_err(bad)
 }
+
+/// How much one drawing of a template may hold: a unit for every group tile, shape, path segment and label.
+const BUDGET: usize = 1_000_000;
 
 // ---------------------------------------------------------------- expressions
 
@@ -225,6 +230,10 @@ enum Tok {
     Op(&'static str),
 }
 
+/// The most tokens an expression may have, and how deep its parentheses and signs may nest.
+const MAX_TOKENS: usize = 1024;
+const MAX_DEPTH: usize = 64;
+
 fn tokens(text: &str) -> R<Vec<Tok>> {
     const OPS: [&str; 18] =
         ["&&", "||", "==", "!=", ">=", "<=", "-", "+", "*", "/", "(", ")", "?", ":", "<", ">", "!", ","];
@@ -232,6 +241,9 @@ fn tokens(text: &str) -> R<Vec<Tok>> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
+        if out.len() >= MAX_TOKENS {
+            return Err("an expression is too long".to_string());
+        }
         let c = b[i] as char;
         if c.is_whitespace() {
             i += 1;
@@ -262,6 +274,8 @@ struct Expr<'a> {
     toks: Vec<Tok>,
     i: usize,
     names: &'a Names,
+    /// how deep the evaluation is nested now
+    depth: usize,
 }
 
 const LEVELS: [&[&str]; 6] = [&["||"], &["&&"], &["==", "!="], &["<", ">", "<=", ">="], &["+", "-"], &["*", "/"]];
@@ -280,7 +294,20 @@ impl Expr<'_> {
         self.i += 1;
         Ok(())
     }
+    /// Runs `f` one level deeper, failing past [`MAX_DEPTH`].
+    fn nested(&mut self, f: impl FnOnce(&mut Self) -> R<f64>) -> R<f64> {
+        if self.depth >= MAX_DEPTH {
+            return Err("an expression is nested too deep".to_string());
+        }
+        self.depth += 1;
+        let v = f(self);
+        self.depth -= 1;
+        v
+    }
     fn ternary(&mut self) -> R<f64> {
+        self.nested(Self::ternary_here)
+    }
+    fn ternary_here(&mut self) -> R<f64> {
         let cond = self.binary(0)?;
         if self.is_op("?") {
             self.i += 1;
@@ -327,6 +354,9 @@ impl Expr<'_> {
         Ok(left)
     }
     fn unary(&mut self) -> R<f64> {
+        self.nested(Self::unary_here)
+    }
+    fn unary_here(&mut self) -> R<f64> {
         match self.peek().cloned() {
             Some(Tok::Op("-")) => {
                 self.i += 1;
@@ -360,7 +390,7 @@ impl Expr<'_> {
 }
 
 fn eval_str(text: &str, names: &Names) -> R<f64> {
-    let mut e = Expr { toks: tokens(text)?, i: 0, names };
+    let mut e = Expr { toks: tokens(text)?, i: 0, names, depth: 0 };
     let v = e.ternary()?;
     if e.i != e.toks.len() {
         return Err(format!("unexpected token in {text:?}"));
@@ -457,6 +487,14 @@ struct Ctx {
     budget: usize,
 }
 
+impl Ctx {
+    /// Takes `n` units of the budget, failing when it is spent.
+    fn spend(&mut self, n: usize) -> R<()> {
+        self.budget = self.budget.checked_sub(n).ok_or_else(|| "too many shapes".to_string())?;
+        Ok(())
+    }
+}
+
 fn path(data: &[Value], names: &Names, ox: f64, oy: f64) -> R<Vec<Seg>> {
     let mut segs = Vec::new();
     let mut i = 0;
@@ -484,9 +522,7 @@ fn path(data: &[Value], names: &Names, ox: f64, oy: f64) -> R<Vec<Seg>> {
 
 fn draw_items(items: &[Value], names: &Names, ox: f64, oy: f64, cx: &mut Ctx) -> R<()> {
     for item in items {
-        if cx.budget == 0 {
-            return Err("too many shapes".to_string());
-        }
+        cx.spend(1)?;
         match item.get("type").and_then(Value::as_str) {
             Some("group") => {
                 let bb = item.get("boundingBox");
@@ -503,6 +539,7 @@ fn draw_items(items: &[Value], names: &Names, ox: f64, oy: f64, cx: &mut Ctx) ->
                 let children = item.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
                 for r in tiles(oy + y, h, lo_y, hi_y, &rows) {
                     for c in tiles(ox + x, w, lo_x, hi_x, &cols) {
+                        cx.spend(1)?;
                         draw_items(children, &child, ox + x + c as f64 * w, oy + y + r as f64 * h, cx)?;
                     }
                 }
@@ -514,8 +551,8 @@ fn draw_items(items: &[Value], names: &Names, ox: f64, oy: f64, cx: &mut Ctx) ->
                 let fill = colour(item.get("fillColor"), names, None);
                 let width = ev_or(item.get("strokeWidth"), names, 1.0)?;
                 if stroke.is_some() || fill.is_some() {
+                    cx.spend(data.len() + 1)?;
                     cx.out.shapes.push(Shape { segs: path(data, names, ox, oy)?, stroke, fill, width });
-                    cx.budget -= 1;
                 }
             }
             Some("text") => {
@@ -527,8 +564,8 @@ fn draw_items(items: &[Value], names: &Names, ox: f64, oy: f64, cx: &mut Ctx) ->
                 let x = ev_or(pos.and_then(|p| p.get("x")), &n, 0.0)?;
                 let y = ev_or(pos.and_then(|p| p.get("y")), &n, 0.0)?;
                 if !text.trim().is_empty() {
+                    cx.spend(1 + text.len() / 64)?;
                     cx.out.labels.push(Label { x: ox + x, y: oy + y + size, size, text });
-                    cx.budget -= 1;
                 }
             }
             _ => {}
@@ -630,6 +667,34 @@ pub(crate) mod tests {
         assert!(eval_str("nope + 1", &n).is_err());
         assert!(eval_str("1 +", &n).is_err());
         assert!(eval_str("1 ; 2", &n).is_err());
+    }
+
+    #[test]
+    fn expressions_have_a_depth_and_a_length_limit() {
+        let n = names();
+        let nest = |k: usize| format!("{}1{}", "(".repeat(k), ")".repeat(k));
+        assert_eq!(eval_str(&nest(MAX_DEPTH / 2 - 1), &n).unwrap(), 1.0);
+        assert!(eval_str(&nest(100_000), &n).is_err());
+        assert!(eval_str(&format!("{}1", "-".repeat(100_000)), &n).is_err());
+        assert!(eval_str(&"1+".repeat(MAX_TOKENS), &n).is_err());
+    }
+
+    #[test]
+    fn nested_repeats_spend_the_budget() {
+        let empty = serde_json::json!({"type": "group", "boundingBox": {"x": 0, "y": 0, "width": 1, "height": 1},
+            "repeat": {"rows": 2000, "columns": 2000}, "children": []});
+        let t = serde_json::json!({"items": [{"type": "group", "boundingBox": {"x": 0, "y": 0, "width": 1, "height": 1},
+            "repeat": {"rows": 2000, "columns": 2000}, "children": [empty]}]});
+        let mut cx = Ctx { view: View(0.0, 1404.0, 0.0, 1872.0), out: Drawn::default(), budget: BUDGET };
+        assert!(draw_items(t["items"].as_array().unwrap(), &names_of(&t, 1404.0, 1872.0), 0.0, 0.0, &mut cx).is_err());
+        assert!(validate(t.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_template_is_valid_when_it_draws() {
+        assert!(validate(lines_template().to_string().as_bytes()).is_ok());
+        assert!(validate(br#"{"items": [{"type": "path", "data": ["M", "nope", 0]}]}"#).is_err());
+        assert!(validate(br#"{"name": "no items"}"#).is_err());
     }
 
     #[test]

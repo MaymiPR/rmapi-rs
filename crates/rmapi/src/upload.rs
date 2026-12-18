@@ -203,12 +203,27 @@ pub fn fractional_indexes(n: usize) -> Vec<String> {
 /// Named file contents.
 pub type Files = Vec<(String, Vec<u8>)>;
 
+/// The most a document archive may unpack to, all its files together: 1 GiB.
+pub const MAX_UNZIPPED: u64 = 1 << 30;
+
+/// Reads one archive entry, taking its size from `left`, the room still allowed for the archive. An archive that
+/// unpacks to more than [`MAX_UNZIPPED`] is an error, whatever its entries' headers claim.
+pub(crate) fn read_entry(f: &mut impl Read, left: &mut u64) -> Result<Vec<u8>> {
+    let mut buf = Vec::new();
+    f.take(*left + 1).read_to_end(&mut buf)?;
+    *left = left
+        .checked_sub(buf.len() as u64)
+        .ok_or_else(|| Error::Invalid(format!("the archive unpacks to more than {MAX_UNZIPPED} bytes")))?;
+    Ok(buf)
+}
+
 /// The files of an `.rmdoc` (or zip) archive, with the document id they belong to. Entry names that would leave
 /// the document (absolute, `..`, backslashes) are refused.
 pub fn read_rmdoc(data: &[u8]) -> Result<(String, Files)> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(data))?;
     let mut files = Vec::new();
     let mut id = None;
+    let mut left = MAX_UNZIPPED;
     for i in 0..z.len() {
         let mut f = z.by_index(i)?;
         if f.is_dir() {
@@ -221,8 +236,7 @@ pub fn read_rmdoc(data: &[u8]) -> Result<(String, Files)> {
         if let Some(stem) = name.strip_suffix(".content").filter(|s| !s.contains('/')) {
             id = Some(stem.to_string());
         }
-        let mut buf = Vec::new();
-        f.read_to_end(&mut buf)?;
+        let buf = read_entry(&mut f, &mut left)?;
         files.push((name, buf));
     }
     let id = id
@@ -305,6 +319,15 @@ pub fn rmdoc_files(parent: &str, name: &str, data: &[u8]) -> Result<(String, Fil
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn an_archive_unpacks_within_its_room() {
+        let mut left = 10;
+        assert_eq!(super::read_entry(&mut &[7u8; 10][..], &mut left).unwrap().len(), 10);
+        assert_eq!(left, 0);
+        let mut left = 5;
+        assert!(super::read_entry(&mut &[7u8; 10][..], &mut left).is_err());
+    }
+
     use super::*;
     use std::io::Write;
 

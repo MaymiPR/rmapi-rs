@@ -1,0 +1,24 @@
+# Fuzz targets for cargo-fuzz, outside the workspace: `cargo fuzz run lines_parse fuzz/seeds/lines_parse` from the
+# repository root, with a nightly toolchain and cargo-fuzz installed.
+[package]
+name = "rmapi-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rmapi = { path = "../crates/rmapi", default-features = false }
+
+[[bin]]
+name = "lines_parse"
+path = "fuzz_targets/lines_parse.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

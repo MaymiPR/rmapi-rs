@@ -375,6 +375,39 @@ pub(crate) enum Glyph {
     Deleted,
 }
 
+/// The characters of one text item that a page keeps, as `(offset, id, left, right)`. Shown characters are all kept.
+/// A run of `len` deleted characters keeps only its two ends and the characters another item is anchored to, chained
+/// in order, so the length a file claims for a deleted run costs nothing. Fails when the ids would pass the counter's
+/// end.
+pub(crate) fn run_ids(
+    id: Id,
+    left: Id,
+    right: Id,
+    len: u64,
+    shown: bool,
+    anchors: &BTreeSet<Id>,
+) -> Result<Vec<(u64, Id, Id, Id)>> {
+    let len = len.max(1);
+    let end = id.1.checked_add(len - 1).ok_or_else(|| bad("a text item's ids pass the end of the counter".into()))?;
+    let offsets: Vec<u64> = if shown {
+        (0..len).collect()
+    } else {
+        let mut keep: BTreeSet<u64> = [0, len - 1].into();
+        keep.extend(anchors.range((id.0, id.1)..=(id.0, end)).map(|a| a.1 - id.1));
+        keep.into_iter().collect()
+    };
+    let at = |k: u64| (id.0, id.1 + k);
+    Ok(offsets
+        .iter()
+        .enumerate()
+        .map(|(i, &k)| {
+            let l = if i == 0 { left } else { at(offsets[i - 1]) };
+            let r = offsets.get(i + 1).map_or(right, |&n| at(n));
+            (k, at(k), l, r)
+        })
+        .collect())
+}
+
 pub(crate) struct RootText {
     /// (id, left, right, glyph), one entry per character
     pub(crate) chars: Vec<(Id, Id, Id, Glyph)>,
@@ -391,6 +424,7 @@ pub(crate) fn root_text(mut r: Reader) -> Result<RootText> {
     let mut t = RootText { chars: Vec::new(), styles: HashMap::new(), x: -468.0, y: 234.0, width: 936.0 };
     let mut items = outer.subblock(1)?.subblock(1)?;
     let n = items.varuint()?;
+    let mut read: Vec<(Id, Id, Id, u64, Vec<Glyph>)> = Vec::new();
     for _ in 0..n {
         let mut it = items.subblock(0)?;
         let (id, left, right) = (it.id(2)?, it.id(3)?, it.id(4)?);
@@ -402,16 +436,16 @@ pub(crate) fn root_text(mut r: Reader) -> Result<RootText> {
                 glyphs = vec![Glyph::Format(v.u32()?)];
             }
         }
-        if glyphs.is_empty() {
-            glyphs = vec![Glyph::Deleted; deleted.clamp(1, 1 << 20) as usize];
-        }
+        read.push((id, left, right, deleted, glyphs));
+    }
+    let anchors: BTreeSet<Id> = read.iter().flat_map(|r| [r.1, r.2]).collect();
+    for (id, left, right, deleted, glyphs) in read {
         // a run of characters is a chain: every character has the id after the one before it
-        let last = glyphs.len() - 1;
-        for (i, g) in glyphs.into_iter().enumerate() {
-            let cid = (id.0, id.1 + i as u64);
-            let l = if i == 0 { left } else { (id.0, id.1 + i as u64 - 1) };
-            let rr = if i == last { right } else { (id.0, id.1 + i as u64 + 1) };
-            t.chars.push((cid, l, rr, g));
+        let shown = !glyphs.is_empty();
+        let len = if shown { glyphs.len() as u64 } else { deleted };
+        for (k, cid, l, r) in run_ids(id, left, right, len, shown, &anchors)? {
+            let g = if shown { glyphs[k as usize] } else { Glyph::Deleted };
+            t.chars.push((cid, l, r, g));
         }
     }
     // paragraph styles: a damaged list of styles leaves the text in body style, it does not lose the text

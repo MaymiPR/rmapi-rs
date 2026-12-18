@@ -129,26 +129,35 @@ impl V6 {
     }
     /// Text items `(id, left, right, text)`, at `(x, y)`.
     pub(crate) fn text(&mut self, items: &[(Id, Id, Id, &str)], x: f64, y: f64) -> &mut Self {
+        let items: Vec<_> = items.iter().map(|&(i, l, r, t)| (i, l, r, 0, t)).collect();
+        self.text_runs(&items, x, y)
+    }
+    /// Text items `(id, left, right, deleted, text)`, at `(x, y)`: an item with a deleted count has no text.
+    pub(crate) fn text_runs(&mut self, items: &[(Id, Id, Id, u32, &str)], x: f64, y: f64) -> &mut Self {
         let mut seq = Vec::new();
         varuint(&mut seq, items.len() as u64);
-        for (i, l, r, t) in items {
+        for (i, l, r, deleted, t) in items {
             let mut it = Vec::new();
             id(&mut it, 2, *i);
             id(&mut it, 3, *l);
             id(&mut it, 4, *r);
-            int(&mut it, 5, 0);
-            let mut s = Vec::new();
-            varuint(&mut s, t.len() as u64);
-            s.push(1);
-            s.extend(t.as_bytes());
-            sub(&mut it, 6, &s);
+            int(&mut it, 5, *deleted);
+            if *deleted == 0 {
+                let mut s = Vec::new();
+                varuint(&mut s, t.len() as u64);
+                s.push(1);
+                s.extend(t.as_bytes());
+                sub(&mut it, 6, &s);
+            }
             sub(&mut seq, 0, &it);
         }
         let mut inner = Vec::new();
         sub(&mut inner, 1, &seq);
         let mut text = Vec::new();
         sub(&mut text, 1, &inner);
-        sub(&mut text, 2, &[0]);
+        let mut styles = Vec::new();
+        sub(&mut styles, 1, &[0]);
+        sub(&mut text, 2, &styles);
         let mut b = Vec::new();
         id(&mut b, 1, (0, 0));
         sub(&mut b, 2, &text);
@@ -289,6 +298,55 @@ fn deleted_items_are_left_out() {
     data.extend([0, 1, 2, 0x05]);
     data.extend(&deleted);
     assert_eq!(parse(&data).unwrap().lines.len(), 1);
+}
+
+/// A page whose 64 deleted runs each claim the most characters a count can hold, around one shown word.
+pub(crate) fn long_deleted_runs() -> Vec<u8> {
+    let mut items = Vec::new();
+    let run = u64::from(u32::MAX);
+    let mut left = (0, 0);
+    for k in 0..64u64 {
+        let first = (2, 100 + k * run);
+        items.push((first, left, (0, 0), u32::MAX, ""));
+        left = (2, first.1 + run - 1);
+    }
+    // the word sits inside the last run, so a run must keep a character another item is anchored to
+    let inside = (2, 100 + 63 * run + 5);
+    items.push(((3, 1), inside, (inside.0, inside.1 + 1), 0, "hi"));
+    let mut v = V6::new();
+    v.text_runs(&items, -468.0, 234.0);
+    v.bytes()
+}
+
+#[test]
+fn a_deleted_run_costs_nothing_for_its_length() {
+    let data = long_deleted_runs();
+    assert!(data.len() < 4096);
+    assert_eq!(markdown(&data).unwrap().as_deref(), Some("hi"));
+    assert!(parse(&data).is_ok());
+    let edited = set_markdown(&data, "hi there", uuid::Uuid::nil()).unwrap();
+    assert_eq!(markdown(&edited).unwrap().as_deref(), Some("hi there"));
+}
+
+#[test]
+fn text_ids_past_the_end_of_the_counter_are_an_error_not_a_panic() {
+    let mut v = V6::new();
+    v.text_runs(&[((2, u64::MAX - 1), (0, 0), (0, 0), 5, ""), ((3, 1), (0, 0), (0, 0), 0, "ok")], -468.0, 234.0);
+    let data = v.bytes();
+    let _ = parse(&data);
+    let _ = markdown(&data);
+    let _ = set_markdown(&data, "new", uuid::Uuid::nil());
+}
+
+/// The first seed of the `lines_parse` fuzz target is [`long_deleted_runs`]. `RMAPI_WRITE_SEEDS=1` writes it again.
+#[test]
+fn the_fuzz_seed_is_current() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds/lines_parse/long-deleted-runs.rm");
+    if std::env::var_os("RMAPI_WRITE_SEEDS").is_some() {
+        std::fs::write(&path, long_deleted_runs()).unwrap();
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), long_deleted_runs());
 }
 
 #[test]
