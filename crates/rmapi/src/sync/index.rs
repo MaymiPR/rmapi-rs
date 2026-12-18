@@ -81,6 +81,20 @@ impl Entry {
         })
     }
 
+    /// Checks that the row can be written and read back as it is: a hash of 64 hex digits, and a type and id that are
+    /// not empty and hold no `:`, line break or other control character.
+    pub fn check(&self) -> Result<()> {
+        if self.hash.len() != 64 || !self.hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(Error::Invalid(format!("index row for {:?} has a bad hash {:?}", self.id, self.hash)));
+        }
+        for (what, v) in [("type", &self.kind), ("id", &self.id)] {
+            if v.is_empty() || v.contains(':') || v.chars().any(char::is_control) {
+                return Err(Error::Invalid(format!("index row {what} {v:?} cannot be written")));
+            }
+        }
+        Ok(())
+    }
+
     /// The row as written in the index.
     pub fn line(&self) -> String {
         format!("{}:{}:{}:{}:{}", self.hash, self.kind, self.id, self.subfiles, self.size)
@@ -128,8 +142,10 @@ impl Index {
     }
 
     /// Serializes with the rows sorted by id. Returns the bytes and the hash the blob is stored under: schema 3
-    /// uses the hash of hashes, schema 4 the SHA-256 of the bytes.
+    /// uses the hash of hashes, schema 4 the SHA-256 of the bytes. A row that [`Entry::check`] refuses is an error,
+    /// so every index written parses back to the same rows.
     pub fn serialize(schema: Schema, entries: &mut [Entry]) -> Result<(Vec<u8>, String)> {
+        entries.iter().try_for_each(Entry::check)?;
         entries.sort_by(|a, b| a.id.cmp(&b.id));
         let mut s = String::new();
         s.push_str(schema.as_str());
@@ -192,6 +208,62 @@ mod tests {
         assert!(Index::parse(b"4\nnot a summary\n").is_err());
         assert!(Index::parse(format!("3\n{H}:0:a:x:1\n").as_bytes()).is_err());
         assert!(Index::parse(format!("3\n{H}:0:a:1\n").as_bytes()).is_err());
+    }
+
+    #[test]
+    fn rows_that_cannot_be_read_back_are_refused() {
+        let ok = Entry { hash: H.into(), kind: DOC_TYPE.into(), id: "a".into(), subfiles: 1, size: 1 };
+        for bad in [
+            Entry { id: "a\nb".into(), ..ok.clone() },
+            Entry { id: "a\r".into(), ..ok.clone() },
+            Entry { id: "a:b".into(), ..ok.clone() },
+            Entry { id: String::new(), ..ok.clone() },
+            Entry { kind: "8\n".into(), ..ok.clone() },
+            Entry { hash: "abc".into(), ..ok.clone() },
+            Entry { hash: format!("{}\n", &H[1..]), ..ok.clone() },
+        ] {
+            assert!(Index::serialize(Schema::V4, &mut [ok.clone(), bad.clone()]).is_err(), "{bad:?}");
+            assert!(Index::serialize(Schema::V3, &mut [bad]).is_err());
+        }
+    }
+
+    /// Every index the writer accepts parses back to the same rows, for rows made of awkward characters.
+    #[test]
+    fn every_written_index_parses_back() {
+        const PIECES: [&str; 12] = ["a", "0", "-", "/", ".rm", ":", "\n", "\r", " ", "\t", "é", "\u{2028}"];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let (mut written, mut refused) = (0, 0);
+        for _ in 0..5000 {
+            let word = |next: &mut dyn FnMut(usize) -> usize| {
+                (0..next(4)).map(|_| PIECES[next(PIECES.len())]).collect::<String>()
+            };
+            let rows = next(4);
+            let mut entries: Vec<Entry> = (0..rows)
+                .map(|_| Entry {
+                    hash: if next(10) == 0 { word(&mut next) } else { H.into() },
+                    kind: if next(5) == 0 { word(&mut next) } else { DOC_TYPE.into() },
+                    id: word(&mut next),
+                    subfiles: next(1000) as u32,
+                    size: next(1 << 20) as u64,
+                })
+                .collect();
+            let schema = if next(2) == 0 { Schema::V3 } else { Schema::V4 };
+            match Index::serialize(schema, &mut entries) {
+                Ok((bytes, _)) => {
+                    written += 1;
+                    let back = Index::parse(&bytes).unwrap();
+                    assert_eq!((back.schema, back.entries), (schema, entries));
+                }
+                Err(_) => refused += 1,
+            }
+        }
+        assert!(written > 500 && refused > 500, "{written} written, {refused} refused");
     }
 
     #[test]
