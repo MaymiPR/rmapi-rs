@@ -85,7 +85,7 @@ impl Helper for PathHelper {}
 
 impl Shell {
     fn prompt(&self) -> String {
-        format!("[{}]>", self.session.files.path(self.cwd))
+        format!("[{}]>", super::shown(&self.session.files.path(self.cwd)))
     }
 
     /// Runs the interactive shell until `exit` or end of input.

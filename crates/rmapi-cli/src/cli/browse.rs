@@ -117,7 +117,7 @@ impl Shell {
     }
 
     pub(super) fn pwd(&self) -> Result<()> {
-        println!("{}", self.session.files.path(self.cwd));
+        println!("{}", super::shown(&self.session.files.path(self.cwd)));
         Ok(())
     }
 
@@ -317,7 +317,7 @@ impl Shell {
                 }
                 Err(e) => {
                     println!(" failed");
-                    eprintln!("Error: failed to download {}: {e}", node.name());
+                    eprintln!("Error: failed to download {}: {e}", super::shown(node.name()));
                     failed += 1;
                 }
             }
@@ -351,6 +351,7 @@ fn in_trash(t: &rmapi::filetree::FileTree, n: NodeId) -> bool {
 }
 
 fn format_entry(compact: bool, path: &str, folder: bool) -> String {
+    let path = super::shown(path);
     match (compact, folder) {
         (true, true) => format!("{path}/"),
         (true, false) => path.to_string(),
