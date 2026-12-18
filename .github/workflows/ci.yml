@@ -64,7 +64,9 @@ jobs:
   deny:
     name: Dependencies
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # not on a push to main: the pull request ran it on the same files, and an advisory published since is shown by
+    # the weekly run and the next pull request
+    if: github.event_name != 'push' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
