@@ -38,6 +38,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Nothing secret or personal is committed
+        run: scripts/check_secrets.sh
+
       - name: Markdown
         run: npx --yes markdownlint-cli2@0.24.1
 
