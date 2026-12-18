@@ -1,5 +1,5 @@
 # Fuzz targets for cargo-fuzz, outside the workspace: `cargo fuzz run lines_parse fuzz/seeds/lines_parse` from the
-# repository root, with a nightly toolchain and cargo-fuzz installed.
+# repository root, with a nightly toolchain and cargo-fuzz installed. `scripts/fuzz.sh` runs every target in turn.
 [package]
 name = "rmapi-fuzz"
 version = "0.0.0"
@@ -17,6 +17,34 @@ rmapi = { path = "../crates/rmapi", default-features = false }
 [[bin]]
 name = "lines_parse"
 path = "fuzz_targets/lines_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ink_strokes"
+path = "fuzz_targets/ink_strokes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "index_parse"
+path = "fuzz_targets/index_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rmdoc_read"
+path = "fuzz_targets/rmdoc_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "templates_render"
+path = "fuzz_targets/templates_render.rs"
 test = false
 doc = false
 bench = false

@@ -33,7 +33,7 @@ unused-allowed-license = "allow"
 # two versions of one crate are the ecosystem moving, not a fault of this project
 multiple-versions = "allow"
 wildcards = "deny"
-# the command line takes the library from this repository by path; neither is published to crates.io
+# the command line takes the library of this repository by path; neither is published to crates.io
 allow-wildcard-paths = true
 
 [sources]

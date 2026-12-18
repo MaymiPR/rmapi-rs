@@ -1,10 +1,12 @@
 # CI: builds rmapi and runs its tests on Linux, Windows and macOS (unit tests, the transport against a local HTTP
-# server, and the command line against a local sync server), and checks the dependencies against the advisory
-# database and the licence list (deny.toml).
-# Trigger: pull requests, pushes to main, once a week (for advisories published since the last change) and by hand. A push to main saves the cargo caches that pull requests then
-# restore (a cache saved in a pull request is visible to that pull request alone). A pull request that changes only
-# documents runs each test job on ubuntu-24.04 with its steps skipped, so the required "Test (<os>)" checks still
-# report. Runners: ubuntu-24.04 for "Code changed", then one test job per system (macOS on macos-15-intel).
+# server, and the command line against a local sync server), checks the dependencies against the advisory database and
+# the licence list (deny.toml), and fuzzes the parsers of files that come from outside (fuzz/): a minute a target, ten
+# minutes a target in the weekly run.
+# Trigger: pull requests, pushes to main, once a week (for advisories published since the last change, and the longer
+# fuzz run) and by hand. A push to main saves the cargo caches that pull requests then restore (a cache saved in a pull
+# request is visible to that pull request alone). A pull request that changes only documents runs each test job on
+# ubuntu-24.04 with its steps skipped, so the required "Test (<os>)" checks still report. Runners: ubuntu-24.04 for
+# "Code changed", then one test job per system (macOS on macos-15-intel).
 # Does not: lint (lint.yml does), talk to a real cloud, or publish anything.
 name: CI
 
@@ -62,7 +64,9 @@ jobs:
   deny:
     name: Dependencies
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # not on a push to main: the pull request ran it on the same files, and an advisory published since is shown by
+    # the weekly run and the next pull request
+    if: github.event_name != 'push' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -86,6 +90,45 @@ jobs:
 
       - name: Advisories, licences, bans and sources
         run: cargo deny check
+
+  fuzz:
+    name: Fuzz
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      FUZZ: 0.13.2
+      SECONDS_EACH: ${{ github.event_name == 'schedule' && 600 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+
+      # libFuzzer's instrumentation needs a nightly compiler
+      - name: Rust nightly
+        run: rustup toolchain install nightly --profile minimal
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ env.FUZZ }}
+
+      # built from crates.io at a fixed version with its own lockfile; the cache above keeps the built program
+      - name: cargo-fuzz
+        run: command -v cargo-fuzz || cargo install --locked "cargo-fuzz@$FUZZ"
+
+      - name: Every target
+        run: scripts/fuzz.sh "$SECONDS_EACH"
+
+      # the input that failed, to reproduce it: cargo +nightly fuzz run <target> <file>
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          retention-days: 14
+          if-no-files-found: ignore
 
   test:
     name: Test (${{ matrix.os }})
