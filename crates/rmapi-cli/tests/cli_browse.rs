@@ -100,6 +100,35 @@ fn mget_mirrors_a_folder() {
 }
 
 #[test]
+fn mget_d_keeps_the_local_copy_when_the_root_is_gone() {
+    let c = library();
+    let out_dir = c.dir.path().join("out");
+    let o = out_dir.to_str().unwrap();
+    let (code, _, err) = c.rmapi(&["-ni", "mget", "-o", o, "/"]);
+    assert_eq!(code, 0, "{err}");
+    c.state.lock().unwrap().root.clear();
+    let (code, out, err) = c.rmapi(&["-ni", "mget", "-d", "-o", o, "/"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("no library root"), "{err}");
+    assert!(!out.contains("Removing"), "{out}");
+    assert!(out_dir.join("Books").join("Novel.rmdoc").exists());
+}
+
+#[test]
+fn mget_d_does_not_empty_the_local_copy_for_an_empty_folder() {
+    let c = library();
+    let out_dir = c.dir.path().join("out");
+    let o = out_dir.to_str().unwrap();
+    let (code, _, err) = c.rmapi(&["-ni", "mget", "-o", o, "/"]);
+    assert_eq!(code, 0, "{err}");
+    c.set_root(&[]);
+    let (code, out, err) = c.rmapi(&["-ni", "mget", "-d", "-o", o, "/"]);
+    assert_ne!(code, 0, "{out}");
+    assert!(err.contains("not removing anything"), "{err}");
+    assert!(out_dir.join("Books").join("Novel.rmdoc").exists());
+}
+
+#[test]
 fn shell_reads_commands() {
     let c = library();
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_rmapi"))

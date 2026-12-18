@@ -55,6 +55,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Improved
 
+- Fonts are read with `skrifa`, which is maintained, in place of `ttf-parser`, which is not; every letter keeps
+  its shape and width.
 - `geta` draws the template of a landscape page, across the page as the tablet shows it, from the name for
   lines, grids and dots or from the tablet's own landscape `.template` files.
 - `ink::svg` draws ballpoints as the tablet's screen shows them: a software 3 ballpoint's grain thins out from full
@@ -82,6 +84,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- A server with no library root no longer empties a library the cache knows to hold documents: the refresh is an
+  error instead. `mget -d` removes nothing when the library folder is empty and the local copy has files.
 - The index writer refuses a row it could not read back: a hash that is not 64 hex digits, or a type or id that
   is empty or holds a `:`, a line break or another control character (`sync::index::Entry::check`).
 - Reading a page, a template or a document archive stays within fixed limits whatever the file claims: a run of
