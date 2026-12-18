@@ -84,6 +84,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- `--help`, `-h`, `--version` and `-V` after any command answer without signing in or reaching the cloud, and
+  `reset --help` shows its help instead of removing the config file.
 - Writing typed text on a page whose author numbers are out of range is an error, not a stop of the program.
 - A server with no library root no longer empties a library the cache knows to hold documents: the refresh is an
   error instead. `mget -d` removes nothing when the library folder is empty and the local copy has files.

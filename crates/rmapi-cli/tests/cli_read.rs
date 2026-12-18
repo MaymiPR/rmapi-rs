@@ -183,6 +183,34 @@ fn names_are_printed_without_control_characters() {
 }
 
 #[test]
+fn every_command_s_help_and_version_need_no_pairing_and_no_cloud() {
+    let c = FakeCloud::start();
+    std::fs::write(c.config(), "").unwrap();
+    let commands = [
+        "account", "refresh", "pwd", "cd", "ls", "stat", "find", "get", "geta", "text", "mget", "mkdir", "put", "mput",
+        "mv", "patch", "rm", "nuke", "version", "reset", "help",
+    ];
+    for cmd in commands {
+        for flag in ["--help", "-h"] {
+            let (code, out, err) = c.rmapi(&[cmd, flag]);
+            assert_eq!(code, 0, "{cmd} {flag}: {err}");
+            assert!(out.contains(cmd), "{cmd} {flag} prints its usage: {out}");
+            assert!(!err.contains("one-time code"), "{cmd} {flag} does not ask to pair: {err}");
+        }
+        let (code, out, err) = c.rmapi(&[cmd, "--version"]);
+        assert_eq!((code, out.trim()), (0, env!("CARGO_PKG_VERSION")), "{cmd} --version: {err}");
+    }
+    let (code, _, _) = c.rmapi(&["frobnicate", "--help"]);
+    assert_eq!(code, 2);
+    for flag in ["--version", "-V"] {
+        let (code, out, _) = c.rmapi(&[flag]);
+        assert_eq!((code, out.trim()), (0, env!("CARGO_PKG_VERSION")));
+    }
+    assert!(c.state.lock().unwrap().requests.is_empty(), "nothing reaches the cloud");
+    assert_eq!(std::fs::read_to_string(c.config()).unwrap(), "", "the config is untouched");
+}
+
+#[test]
 fn help_and_version_need_no_cloud() {
     let c = FakeCloud::start();
     let (code, out, _) = c.rmapi(&["version"]);
