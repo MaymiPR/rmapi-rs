@@ -65,7 +65,11 @@ pub fn write_extracted(remote: &dyn Remote, doc: &Doc, dir: &Path) -> Result<Vec
         let bad = f.id.contains(['\\', ':'])
             || f.id.split('/').any(|p| p.is_empty() || p == "." || p == ".." || safe_file_name(p) != p);
         if bad {
-            return Err(Error::Format(format!("document {} holds a file named '{}'", doc.id(), f.id)));
+            return Err(Error::Format(format!(
+                "document {} holds a file named '{}'",
+                doc.id().escape_debug(),
+                f.id.escape_debug()
+            )));
         }
     }
     let mut written = Vec::new();
@@ -170,7 +174,8 @@ mod tests {
         assert!(!dir.path().join("escape.rm").exists());
         for bad in ["d/CON.rm", "d/aux", "d/p1.rm.", "d/p\u{1b}.rm", "d/a*b.rm"] {
             t.doc_mut("d").unwrap().files[0].id = bad.into();
-            assert!(write_extracted(&r, t.doc("d").unwrap(), &out).is_err(), "{bad}");
+            let e = write_extracted(&r, t.doc("d").unwrap(), &out).unwrap_err().to_string();
+            assert!(!e.chars().any(char::is_control), "the error shows no control character: {e}");
         }
     }
 }

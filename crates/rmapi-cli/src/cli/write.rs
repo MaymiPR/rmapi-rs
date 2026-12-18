@@ -317,7 +317,7 @@ impl Shell {
             put.push((file_name(&id, name), data));
         }
         let remove: Vec<String> = a.remove.iter().map(|n| file_name(&id, n)).collect();
-        self.say(format!("patching: [{}]...\n", t.node(n).name()));
+        self.say(format!("patching: [{}]...\n", super::shown(t.node(n).name())));
         self.change(|s| s.patch(&id, &put, &remove))?;
         self.say("OK\n");
         self.result(self.entry_json(&id)?)
@@ -389,7 +389,7 @@ impl Shell {
                     in_trash |= c == TRASH;
                     cur = t.node(c).parent;
                 }
-                self.say(format!("deleting:  {}\n", node.name()));
+                self.say(format!("deleting:  {}\n", super::shown(node.name())));
                 let id = node.id().to_string();
                 let purged = a.purge || in_trash;
                 removed.push(json!({"id": id, "name": node.name(), "path": t.path(n), "purged": purged}));
