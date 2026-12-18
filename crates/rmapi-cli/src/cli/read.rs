@@ -88,11 +88,11 @@ impl Shell {
             let node = t.node(n);
             let slash = if node.is_folder() { "/" } else { "" };
             if a.long {
-                println!("{}  {}{slash}", local_stamp(&node.doc.modified_client), node.name());
+                println!("{}  {}{slash}", local_stamp(&node.doc.modified_client), super::shown(node.name()));
             } else if a.compact {
-                println!("{}{slash}", node.name());
+                println!("{}{slash}", super::shown(node.name()));
             } else {
-                println!("[{}]\t{}", if node.is_folder() { "d" } else { "f" }, node.name());
+                println!("[{}]\t{}", if node.is_folder() { "d" } else { "f" }, super::shown(node.name()));
             }
         }
         Ok(())

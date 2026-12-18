@@ -105,6 +105,47 @@ fn pairs_with_a_one_time_code() {
     let saved = std::fs::read_to_string(&conf).unwrap();
     assert!(saved.contains("devicetoken: device"), "{saved}");
     assert!(saved.contains("usertoken: "), "{saved}");
+    assert!(saved.contains(&format!("authhost: '{}'", c.url)), "the hosts are saved with the tokens: {saved}");
+
+    // without RMAPI_HOST, the saved host is used
+    let ls = std::process::Command::new(env!("CARGO_BIN_EXE_rmapi"))
+        .args(["-ni", "ls"])
+        .env_remove("RMAPI_HOST")
+        .env_remove("RMAPI_AUTH")
+        .env("RMAPI_CONFIG", &conf)
+        .env("RMAPI_CACHE_DIR", c.dir.path().join("cache"))
+        .output()
+        .unwrap();
+    assert!(ls.status.success(), "{}", String::from_utf8_lossy(&ls.stderr));
+
+    // another host never gets these tokens
+    let other = FakeCloud::start();
+    let elsewhere = std::process::Command::new(env!("CARGO_BIN_EXE_rmapi"))
+        .args(["-ni", "ls"])
+        .env("RMAPI_HOST", &other.url)
+        .env("RMAPI_CONFIG", &conf)
+        .env("RMAPI_CACHE_DIR", c.dir.path().join("cache"))
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&elsewhere.stderr);
+    assert!(!elsewhere.status.success());
+    assert!(err.contains("were issued by"), "{err}");
+    assert!(other.state.lock().unwrap().requests.is_empty(), "no request reaches the other host");
+    assert_eq!(std::fs::read_to_string(&conf).unwrap(), saved, "the tokens are kept");
+}
+
+#[test]
+fn names_are_printed_without_control_characters() {
+    let c = FakeCloud::start();
+    let doc = c.doc("d1", &[(".metadata", &meta(r"bad\u001b[31mname\nfake", "DocumentType", "")), (".content", b"{}")]);
+    c.set_root(&[doc]);
+    let (code, out, err) = c.rmapi(&["-ni", "ls"]);
+    assert_eq!(code, 0, "{err}");
+    assert!(out.contains("bad?[31mname?fake"), "{out}");
+    assert!(!out.contains('\u{1b}'));
+    let (code, out, _) = c.rmapi(&["-ni", "find", "/"]);
+    assert_eq!(code, 0);
+    assert!(!out.contains('\u{1b}'), "{out}");
 }
 
 #[test]
