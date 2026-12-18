@@ -23,6 +23,11 @@ const ENV_AUTH: &str = "RMAPI_AUTH";
 const ENV_CACHE_DIR: &str = "RMAPI_CACHE_DIR";
 const ENV_CA_FILE: &str = "RMAPI_CA_FILE";
 
+/// Whether `RMAPI_HOST` or `RMAPI_AUTH` names a host: the user said where the tokens go.
+pub fn host_named() -> bool {
+    [ENV_HOST, ENV_AUTH].iter().any(|k| env::var(k).is_ok_and(|v| !v.is_empty()))
+}
+
 /// The three hosts a client talks to: tokens, the document store, and the page that shows the one-time code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hosts {

@@ -135,6 +135,40 @@ fn pairs_with_a_one_time_code() {
 }
 
 #[test]
+fn a_config_without_hosts_sends_nothing_until_its_host_is_named() {
+    let c = FakeCloud::start();
+    let conf = c.config();
+    let before = std::fs::read_to_string(&conf).unwrap();
+    let run = |host: Option<&str>| {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_rmapi"));
+        cmd.args(["-ni", "ls"])
+            .env_remove("RMAPI_HOST")
+            .env_remove("RMAPI_AUTH")
+            .env("RMAPI_CONFIG", &conf)
+            .env("RMAPI_CACHE_DIR", c.dir.path().join("cache"));
+        if let Some(h) = host {
+            cmd.env("RMAPI_HOST", h);
+        }
+        cmd.output().unwrap()
+    };
+    let out = run(None);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(err.contains("saved without their host"), "{err}");
+    assert_eq!(std::fs::read_to_string(&conf).unwrap(), before, "the tokens are kept");
+    assert!(c.state.lock().unwrap().requests.is_empty(), "no request is sent");
+
+    // named once, the host checks the device token and is saved with it
+    let out = run(Some(&c.url));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let saved = std::fs::read_to_string(&conf).unwrap();
+    assert!(saved.contains(&format!("authhost: '{}'", c.url)), "{saved}");
+    assert!(c.state.lock().unwrap().requests.iter().any(|r| r.1.contains("token")), "a fresh user token is asked for");
+    let out = run(None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
 fn names_are_printed_without_control_characters() {
     let c = FakeCloud::start();
     let doc = c.doc("d1", &[(".metadata", &meta(r"bad\u001b[31mname\nfake", "DocumentType", "")), (".content", b"{}")]);

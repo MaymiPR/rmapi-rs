@@ -56,8 +56,10 @@ The prompt then names that server's page instead of my.remarkable.com. On rmfake
 shows the one-time code; on rmfakecloud, its web UI's code page. Pairing saves the server's hosts in the config file with
 the tokens, so later runs reach the same server without `RMAPI_HOST`. The tokens are sent only to those hosts: with
 `RMAPI_HOST` or `RMAPI_AUTH` pointing elsewhere, rmapi sends nothing and says which host they belong to. A config
-paired without hosts (by the Go rmapi) needs `RMAPI_HOST` every time, or a new pairing. A server with a certificate from
-its own CA needs `cafile` in the config file or `RMAPI_CA_FILE`.
+paired without hosts (by the Go rmapi) sends its tokens nowhere until `RMAPI_HOST` names the server once, or
+`RMAPI_AUTH=https://webapp-prod.cloud.remarkable.engineering` the reMarkable cloud; the host is then saved with the
+tokens. A new pairing works too. A server with a certificate from its own CA needs `cafile` in the config file or
+`RMAPI_CA_FILE`.
 
 ## Use
 

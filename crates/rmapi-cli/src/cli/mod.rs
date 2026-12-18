@@ -173,6 +173,11 @@ pub fn shown(s: &str) -> String {
     s.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
 }
 
+/// `s` with its control characters other than line breaks and tabs shown as `?`: cloud text printed as text.
+pub fn shown_text(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() && c != '\n' && c != '\t' { '?' } else { c }).collect()
+}
+
 pub fn not_found(text: impl Into<String>) -> anyhow::Error {
     Coded(exit::NOT_FOUND, text.into()).into()
 }

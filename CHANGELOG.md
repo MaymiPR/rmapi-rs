@@ -132,9 +132,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
   too high on most pages.
 - Pairing saves the hosts with the tokens (`authhost`, `synchost`, `connecthost`), so later runs need no
   `RMAPI_HOST`, and saved tokens are sent only to the hosts that issued them. A config paired without hosts keeps
-  its tokens when the cloud refuses them. Names are printed with control characters as `?`; `get` refuses to
-  unpack a stored name that is not a safe file name; a server reply is read up to 1 GiB; the config file is made
-  private on every save.
+  its tokens when the cloud refuses them, and sends them nowhere until `RMAPI_HOST` or `RMAPI_AUTH` names the host
+  once; that host then checks the device token and is saved with it. Names, typed text and errors are printed with
+  control characters as `?`; `get` refuses to unpack a stored name that is not a safe file name; a server reply is
+  read up to 1 GiB; the config file is made private on every save.
 
 ### Known issues
 

@@ -46,3 +46,29 @@ fn text_prints_the_typed_text_as_markdown() {
     let (code, _, _) = c.rmapi(&["-ni", "text", "Nothing"]);
     assert_eq!(code, 3);
 }
+
+#[test]
+fn typed_text_and_page_errors_are_printed_without_control_characters() {
+    let c = FakeCloud::start();
+    let mut page = sample("Normal_AB");
+    let at = page.windows(2).position(|w| w == b"AB").unwrap();
+    page[at] = 0x1b;
+    let content = br#"{"fileType":"notebook","formatVersion":2,"cPages":{"pages":[
+        {"id":"a","idx":{"timestamp":"1:1","value":"ba"}},
+        {"id":"b","idx":{"timestamp":"1:2","value":"bb"}}]}}"#;
+    let row = c.doc(
+        "n1",
+        &[
+            (".metadata", &meta("Notes", "DocumentType", "")),
+            (".content", content),
+            ("/a.rm", &page),
+            ("/b.rm", b"not a page"),
+        ],
+    );
+    c.set_root(&[row]);
+    let (code, out, err) = c.rmapi(&["-ni", "text", "Notes"]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(out, "?B\n");
+    assert!(err.contains("page b: "), "{err}");
+    assert!(!err.chars().any(|c| c.is_control() && c != '\n'), "{err}");
+}

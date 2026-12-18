@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
 
 use super::read::{NodeJson, node_json};
-use super::{Shell, not_found};
+use super::{Shell, not_found, shown, shown_text};
 use rmapi::document::TRASH_ID;
 use rmapi::download::{fetch_files, safe_file_name, write_atomic, write_extracted, write_rmdoc};
 use rmapi::export::{Archive, Options};
@@ -117,7 +117,7 @@ impl Shell {
     }
 
     pub(super) fn pwd(&self) -> Result<()> {
-        println!("{}", super::shown(&self.session.files.path(self.cwd)));
+        println!("{}", shown(&self.session.files.path(self.cwd)));
         Ok(())
     }
 
@@ -176,17 +176,18 @@ impl Shell {
             bail!("cannot download a directory");
         }
         let dir = a.output.unwrap_or_else(|| PathBuf::from("."));
-        self.say(format!("downloading: [{}]...\n", node.name()));
+        self.say(format!("downloading: [{}]...\n", shown(node.name())));
         let doc = self.session.tree.doc(node.id()).ok_or_else(|| anyhow!("document is not in the tree"))?;
         let remote = self.session.transport.as_ref();
         let (dest, files) = if a.extract {
             let dest = dir.join(safe_file_name(node.name()));
             let written = write_extracted(remote, doc, &dest)
-                .with_context(|| format!("failed to download file {}", node.name()))?;
+                .with_context(|| format!("failed to download file {}", shown(node.name())))?;
             (dest, written)
         } else {
             let dest = dir.join(format!("{}.rmdoc", safe_file_name(node.name())));
-            write_rmdoc(remote, doc, &dest).with_context(|| format!("failed to download file {}", node.name()))?;
+            write_rmdoc(remote, doc, &dest)
+                .with_context(|| format!("failed to download file {}", shown(node.name())))?;
             (dest.clone(), vec![dest])
         };
         self.say("OK\n");
@@ -211,7 +212,7 @@ impl Shell {
             match rmapi::lines::markdown(data) {
                 Ok(Some(md)) if !md.is_empty() => pages.push((id.clone(), md)),
                 Ok(_) => {}
-                Err(e) => eprintln!("page {id}: {e}"),
+                Err(e) => eprintln!("page {}: {}", shown(id), shown(&e.to_string())),
             }
         }
         let markdown = pages.iter().map(|(_, md)| md.as_str()).collect::<Vec<_>>().join("\n\n");
@@ -220,7 +221,7 @@ impl Shell {
                 write_atomic(path, format!("{markdown}\n").as_bytes())?;
                 self.say(format!("Text written to: {}\n", path.display()));
             }
-            None if !self.json && !markdown.is_empty() => println!("{markdown}"),
+            None if !self.json && !markdown.is_empty() => println!("{}", shown_text(&markdown)),
             None => {}
         }
         let mut v = self.entry_json(node.id())?;
@@ -317,7 +318,7 @@ impl Shell {
                 }
                 Err(e) => {
                     println!(" failed");
-                    eprintln!("Error: failed to download {}: {e}", super::shown(node.name()));
+                    eprintln!("Error: failed to download {}: {e}", shown(node.name()));
                     failed += 1;
                 }
             }
@@ -351,7 +352,7 @@ fn in_trash(t: &rmapi::filetree::FileTree, n: NodeId) -> bool {
 }
 
 fn format_entry(compact: bool, path: &str, folder: bool) -> String {
-    let path = super::shown(path);
+    let path = shown(path);
     match (compact, folder) {
         (true, true) => format!("{path}/"),
         (true, false) => path.to_string(),

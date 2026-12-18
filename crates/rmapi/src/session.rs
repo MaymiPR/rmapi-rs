@@ -112,6 +112,17 @@ pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> R
             hosts.auth
         )));
     }
+    // a file paired without its hosts (by the Go rmapi or an earlier build) says nothing about where its tokens
+    // belong: they are sent only once the environment names the host, which is then saved with them
+    if saved.is_none() && config.device_token().is_some() && !config::host_named() {
+        return Err(Error::Invalid(format!(
+            "the tokens in {} were saved without their host: name it once with RMAPI_HOST (a self-hosted cloud) or \
+             RMAPI_AUTH={} (the reMarkable cloud), and it is saved with them; or remove the devicetoken line and pair \
+             again",
+            config_path.display(),
+            config::DEFAULT_AUTH_HOST
+        )));
+    }
     let ca_file = config::ca_file(&config);
     let save_path = config_path.to_path_buf();
     let on_refresh = Box::new(move |t: &Tokens| {
@@ -151,8 +162,9 @@ pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> R
             hosts.save_to(&mut config);
             config.save(config_path)?;
         }
+        // a user token kept by a file without hosts is not reused: the named host checks the device token first
         let fresh = Claims::parse(&tokens.user).is_some_and(|c| !c.expired(token::now(), 60));
-        if fresh {
+        if fresh && Hosts::saved(&config).is_some() {
             return Ok(transport);
         }
         match transport.new_user_token() {
@@ -160,6 +172,8 @@ pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> R
                 tokens.user = user;
                 transport.set_tokens(tokens.clone());
                 config.set_user_token(&tokens.user);
+                // the host accepted the device token: the tokens belong to it
+                hosts.save_to(&mut config);
                 config.save(config_path)?;
                 return Ok(transport);
             }
