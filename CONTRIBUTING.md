@@ -104,3 +104,6 @@ The binary, in `crates/rmapi-cli/src/`: `main.rs` reads the flags, `cli/` holds 
 
 - CI and Lint also run on a push to `main`, because only caches saved on the default branch reach pull requests,
   and without them every pull request builds cold.
+- The local check reports the dependency check as `deny=ci` when `cargo-deny` is not installed, because the
+  maintainer's computer gets no tools installed for the checks; CI builds it at a fixed version and runs it.
+- CI also runs once a week, because an advisory can be published against a dependency without any change here.
