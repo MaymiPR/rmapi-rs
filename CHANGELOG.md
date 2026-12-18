@@ -82,6 +82,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- A server with no library root no longer empties a library the cache knows to hold documents: the refresh is an
+  error instead. `mget -d` removes nothing when the library folder is empty and the local copy has files.
 - The index writer refuses a row it could not read back: a hash that is not 64 hex digits, or a type or id that
   is empty or holds a `:`, a line break or another control character (`sync::index::Entry::check`).
 - Reading a page, a template or a document archive stays within fixed limits whatever the file claims: a run of
