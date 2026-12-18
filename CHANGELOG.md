@@ -55,6 +55,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Improved
 
+- Fonts are read with `skrifa`, which is maintained, in place of `ttf-parser`, which is not; every letter keeps
+  its shape and width.
 - `geta` draws the template of a landscape page, across the page as the tablet shows it, from the name for
   lines, grids and dots or from the tablet's own landscape `.template` files.
 - `ink::svg` draws ballpoints as the tablet's screen shows them: a software 3 ballpoint's grain thins out from full

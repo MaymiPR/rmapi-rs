@@ -12,11 +12,16 @@
 //! give it as [`Fonts::from_dir`]: typed text is then set in them, exactly as the tablet sets it. Nothing of
 //! reMarkable's is part of this project.
 
+use skrifa::instance::{LocationRef, Size};
+use skrifa::outline::{DrawSettings, OutlinePen};
+use skrifa::raw::TableProvider;
+use skrifa::raw::tables::os2::SelectionFlags;
+use skrifa::string::StringId;
+use skrifa::{FontRef as TtfFace, GlyphId, MetadataProvider, Tag};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use ttf_parser::{Face as TtfFace, GlyphId, OutlineBuilder};
 
 /// A face of the shipped fonts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -93,13 +98,40 @@ impl Face {
 fn faces() -> &'static HashMap<Face, TtfFace<'static>> {
     static FACES: OnceLock<HashMap<Face, TtfFace<'static>>> = OnceLock::new();
     FACES.get_or_init(|| {
-        FILES.iter().map(|(f, data)| (*f, TtfFace::parse(data, 0).expect("a font in assets/fonts is broken"))).collect()
+        FILES.iter().map(|(f, data)| (*f, parse(data).expect("a font in assets/fonts is broken"))).collect()
     })
 }
 
 fn fallback() -> &'static TtfFace<'static> {
     static FALLBACK_FACE: OnceLock<TtfFace<'static>> = OnceLock::new();
-    FALLBACK_FACE.get_or_init(|| TtfFace::parse(FALLBACK, 0).expect("a font in assets/fonts is broken"))
+    FALLBACK_FACE.get_or_init(|| parse(FALLBACK).expect("a font in assets/fonts is broken"))
+}
+
+/// The first font of a font file or collection.
+fn parse(data: &[u8]) -> Option<TtfFace<'_>> {
+    TtfFace::from_index(data, 0).ok()
+}
+
+/// The glyph for `c` in `f`, None when the font has none (glyph 0 is the font's "no glyph").
+fn glyph_index(f: &TtfFace<'_>, c: char) -> Option<GlyphId> {
+    f.charmap().map(c).filter(|g| g.to_u32() != 0)
+}
+
+/// How far glyph `g` moves the pen, in font units.
+fn hor_advance(f: &TtfFace<'_>, g: GlyphId) -> f32 {
+    f.glyph_metrics(Size::unscaled(), LocationRef::default()).advance_width(g).unwrap_or(0.0)
+}
+
+/// The font's units per em.
+fn units_per_em(f: &TtfFace<'_>) -> f32 {
+    f.head().map(|h| h.units_per_em()).unwrap_or(1000) as f32
+}
+
+/// Draws glyph `g` of `f` into `pen`, unhinted in font units.
+fn draw(f: &TtfFace<'_>, g: GlyphId, pen: &mut impl OutlinePen) {
+    if let Some(glyph) = f.outline_glyphs().get(g) {
+        let _ = glyph.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), pen);
+    }
 }
 
 /// The face and glyph that draw `c`: this face, else IBM Plex Sans, else Noto Sans, else a question mark.
@@ -107,17 +139,17 @@ fn glyph(face: Face, c: char) -> (&'static TtfFace<'static>, GlyphId) {
     let all = faces();
     let f = &all[&face];
     for font in [f, &all[&Face::Sans], fallback()] {
-        if let Some(g) = font.glyph_index(c) {
+        if let Some(g) = glyph_index(font, c) {
             return (font, g);
         }
     }
-    (f, f.glyph_index('?').unwrap_or(GlyphId(0)))
+    (f, glyph_index(f, '?').unwrap_or(GlyphId::NOTDEF))
 }
 
 /// Whether this face or its fallbacks have a letter for `c`.
 pub fn has(face: Face, c: char) -> bool {
     let all = faces();
-    [&all[&face], &all[&Face::Sans], fallback()].iter().any(|f| f.glyph_index(c).is_some())
+    [&all[&face], &all[&Face::Sans], fallback()].iter().any(|f| glyph_index(f, c).is_some())
 }
 
 /// How far `c` moves the pen at `size` (in the units `size` is in).
@@ -126,7 +158,7 @@ pub fn advance(face: Face, c: char, size: f32) -> f32 {
         return advance(face, ' ', size) * 4.0;
     }
     let (f, g) = glyph(face, c);
-    f.glyph_hor_advance(g).unwrap_or(0) as f32 * size / f.units_per_em() as f32
+    hor_advance(f, g) * size / units_per_em(f)
 }
 
 /// How far `text` moves the pen at `size`.
@@ -161,15 +193,12 @@ const LARGEST_FILE: u64 = 20 << 20;
 /// faces typed text uses.
 fn face_of(f: &TtfFace<'_>, stem: &str) -> Option<(Face, u8)> {
     let squash = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
-    let name = |id: u16| {
-        f.names()
-            .into_iter()
-            .filter(|n| n.name_id == id && n.is_unicode())
-            .find_map(|n| n.to_string())
-            .map(|s| squash(&s))
+    let name = |id: StringId| f.localized_strings(id).english_or_first().map(|s| squash(&s.to_string()));
+    let family = name(StringId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| name(StringId::FAMILY_NAME));
+    let (weight, italic) = match f.os2() {
+        Ok(os2) => (os2.us_weight_class(), os2.fs_selection().contains(SelectionFlags::ITALIC)),
+        Err(_) => (400, false),
     };
-    let family = name(ttf_parser::name_id::TYPOGRAPHIC_FAMILY).or_else(|| name(ttf_parser::name_id::FAMILY));
-    let (weight, italic) = (f.weight().to_number(), f.is_italic());
     // the family in the file's names, else the file's own name ("reMarkableSans-Medium.ttf")
     let (family, weight, italic) = match family.as_deref() {
         Some("remarkablesans" | "remarkableserifsmall" | "remarkableserif") => (family.unwrap(), weight, italic),
@@ -250,10 +279,10 @@ impl Fonts {
             read += 1;
             let Ok(data) = std::fs::read(&path) else { continue };
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
-            let face = match TtfFace::parse(&data, 0) {
-                Ok(f) if f.tables().glyf.is_some() || f.tables().cff.is_some() || f.tables().cff2.is_some() => {
-                    face_of(&f, stem)
-                }
+            let has_outlines =
+                |f: &TtfFace<'_>| [b"glyf", b"CFF ", b"CFF2"].iter().any(|t| f.table_data(Tag::new(t)).is_some());
+            let face = match parse(&data) {
+                Some(f) if has_outlines(&f) => face_of(&f, stem),
                 _ => {
                     log::warn!("font folder: {} is not a font with outlines", path.display());
                     continue;
@@ -293,8 +322,8 @@ impl Fonts {
     /// Runs `f` with the font and glyph that draw `c` in `face`: the owner's face, else the shipped face, IBM Plex
     /// Sans, Noto Sans; else a question mark of the face.
     fn with_glyph<R>(&self, face: Face, c: char, f: impl FnOnce(&TtfFace<'_>, GlyphId) -> R) -> R {
-        if let Some(font) = self.own.get(&face).and_then(|d| TtfFace::parse(&d[..], 0).ok())
-            && let Some(g) = font.glyph_index(c)
+        if let Some(font) = self.own.get(&face).and_then(|d| parse(&d[..]))
+            && let Some(g) = glyph_index(&font, c)
         {
             return f(&font, g);
         }
@@ -304,8 +333,7 @@ impl Fonts {
 
     /// Whether `c` is drawn in `face` or a fallback.
     pub fn has(&self, face: Face, c: char) -> bool {
-        self.own.get(&face).and_then(|d| TtfFace::parse(&d[..], 0).ok()).is_some_and(|f| f.glyph_index(c).is_some())
-            || has(face, c)
+        self.own.get(&face).and_then(|d| parse(&d[..])).is_some_and(|f| glyph_index(&f, c).is_some()) || has(face, c)
     }
 
     /// How far `c` moves the pen at `size` (the size drawn at, after [`Fonts::scale`]).
@@ -316,7 +344,7 @@ impl Fonts {
         if c == '\t' {
             return self.advance(face, ' ', size) * 4.0;
         }
-        self.with_glyph(face, c, |f, g| f.glyph_hor_advance(g).unwrap_or(0) as f32 * size / f.units_per_em() as f32)
+        self.with_glyph(face, c, |f, g| hor_advance(f, g) * size / units_per_em(f))
     }
 
     /// How far `text` moves the pen at `size`.
@@ -337,9 +365,9 @@ impl Fonts {
         }
         let hit = self.with_glyph(face, c, |f, g| {
             let mut path = PdfPath { out: String::new(), at: (0.0, 0.0) };
-            f.outline_glyph(g, &mut path);
+            draw(f, g, &mut path);
             let out: Arc<str> = path.out.into();
-            (out, f.units_per_em() as f32)
+            (out, units_per_em(f))
         });
         if let Ok(mut map) = cache.lock() {
             map.insert((self.id, face, c), hit.clone());
@@ -354,7 +382,7 @@ struct PdfPath {
     at: (f32, f32),
 }
 
-impl OutlineBuilder for PdfPath {
+impl OutlinePen for PdfPath {
     fn move_to(&mut self, x: f32, y: f32) {
         self.out.push_str(&format!("{x} {y} m\n"));
         self.at = (x, y);
@@ -389,8 +417,8 @@ pub fn outline(face: Face, c: char) -> (Arc<str>, f32) {
     }
     let (f, g) = glyph(face, c);
     let mut path = PdfPath { out: String::new(), at: (0.0, 0.0) };
-    f.outline_glyph(g, &mut path);
-    let hit: (Arc<str>, f32) = (path.out.into(), f.units_per_em() as f32);
+    draw(f, g, &mut path);
+    let hit: (Arc<str>, f32) = (path.out.into(), units_per_em(f));
     if let Ok(mut map) = cache.lock() {
         map.insert((face, c), hit.clone());
     }
