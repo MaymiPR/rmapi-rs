@@ -1,6 +1,7 @@
 //! `rmapi`: the command line.
 //!
-//! `rmapi [-ni] [-json] <command> [args]` runs one command; `rmapi version` and `rmapi reset` work offline.
+//! `rmapi [-ni] [-json] <command> [args]` runs one command; `rmapi version`, `rmapi reset`, `help` and every
+//! command's `--help` and `--version` work offline.
 
 mod cli;
 
@@ -35,6 +36,10 @@ fn main() -> ExitCode {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
             }
+            "-V" | "-version" | "--version" => {
+                println!("{}", rmapi::VERSION);
+                return ExitCode::SUCCESS;
+            }
             "--" => {
                 args.next();
                 break;
@@ -48,6 +53,20 @@ fn main() -> ExitCode {
         args.next();
     }
     let rest: Vec<String> = args.collect();
+
+    // help and version for a command never need the cloud: answered first, before anything runs
+    let flags = || rest.iter().skip(1).take_while(|w| *w != "--");
+    if flags().any(|w| matches!(w.as_str(), "-V" | "--version")) {
+        println!("{}", rmapi::VERSION);
+        return ExitCode::SUCCESS;
+    }
+    if flags().any(|w| matches!(w.as_str(), "-h" | "--help")) {
+        match cli::check_offline(&rest) {
+            Ok(()) => {}
+            Err(e) if e.is::<cli::Stop>() => return ExitCode::SUCCESS,
+            Err(e) => return fail(&e),
+        }
+    }
 
     match rest.first().map(String::as_str) {
         Some("version") => {

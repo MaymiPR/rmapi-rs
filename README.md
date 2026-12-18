@@ -51,12 +51,8 @@ rmapi-rs is an independent project. It is not affiliated with, endorsed by or sp
   </picture>
 
 - **Annotated PDFs.** `geta` draws pens, highlights, typed text and templates over the PDF or on the notebook's own
-  sheets, in open fonts or in [your own copies of the tablet's fonts](docs/FONTS.md).
-
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/geta-placeholder-dark.svg">
-    <img src="docs/images/geta-placeholder.svg" alt="Placeholder: a page exported by geta, not captured yet">
-  </picture>
+  sheets, in open fonts or in [your own copies of the tablet's fonts](docs/FONTS.md). `geta "/Books/A book"` writes
+  `A book-annotations.pdf` to the current folder, and `-p` numbers its pages.
 
 - **Self-hosted clouds.** Pairing saves the server's hosts with the tokens, and the tokens go to those hosts only.
 - **Made for scripts.** `-json` output, `-ni` to never prompt, and exit codes that say what failed.

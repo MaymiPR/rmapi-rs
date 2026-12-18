@@ -114,6 +114,39 @@ impl Shell {
     }
 }
 
+/// Checks a command line's arguments without the cloud: `--help` prints the command's usage and returns [`Stop`],
+/// a wrong argument is a usage error, and `Ok` means the line still needs the cloud.
+pub fn check_offline(words: &[String]) -> Result<()> {
+    use browse::{CdArgs, FindArgs, GetArgs, GetaArgs, MgetArgs, TextArgs};
+    use read::{LsArgs, StatArgs};
+    use write::{MkdirArgs, MputArgs, MvArgs, NukeArgs, PatchArgs, PutArgs, RmArgs};
+    let Some(name) = words.first() else { return Ok(()) };
+    match name.as_str() {
+        "ls" => parse::<LsArgs>(words).map(drop),
+        "stat" => parse::<StatArgs>(words).map(drop),
+        "cd" => parse::<CdArgs>(words).map(drop),
+        "find" => parse::<FindArgs>(words).map(drop),
+        "get" => parse::<GetArgs>(words).map(drop),
+        "geta" => parse::<GetaArgs>(words).map(drop),
+        "text" => parse::<TextArgs>(words).map(drop),
+        "mget" => parse::<MgetArgs>(words).map(drop),
+        "mkdir" => parse::<MkdirArgs>(words).map(drop),
+        "put" => parse::<PutArgs>(words).map(drop),
+        "mput" => parse::<MputArgs>(words).map(drop),
+        "mv" => parse::<MvArgs>(words).map(drop),
+        "patch" => parse::<PatchArgs>(words).map(drop),
+        "rm" => parse::<RmArgs>(words).map(drop),
+        "nuke" => parse::<NukeArgs>(words).map(drop),
+        "reset" => {
+            println!("reset: removes the config file (and with it the tokens)");
+            Err(Stop.into())
+        }
+        // commands without options: their line of help
+        n if COMMANDS.iter().any(|(c, _)| *c == n) => help(Some(n)).and(Err(Stop.into())),
+        other => Err(usage(format!("unknown command '{other}', run `rmapi help`"))),
+    }
+}
+
 /// Parses a command's arguments; `-h`/`--help` prints its usage and stops the command without an error.
 fn parse<T: Parser>(words: &[String]) -> Result<T> {
     match T::try_parse_from(words) {
