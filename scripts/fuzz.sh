@@ -8,6 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 seconds="${1:-60}"
+# the address sanitizer keeps freed memory back for a while (256 MB by default), which would count against the
+# memory limit below; a small amount still catches a use after free
+export ASAN_OPTIONS="${ASAN_OPTIONS:-quarantine_size_mb=32}"
 pages=crates/rmapi/tests/fixtures/rm6 # real pages, for the targets that read one
 
 for file in fuzz/fuzz_targets/*.rs; do
