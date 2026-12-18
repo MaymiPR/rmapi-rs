@@ -11,5 +11,9 @@ names and documents.
 
 Fixes go into `main` and the next release; only the newest release is supported.
 
+After a report: an answer within 7 days, and a fix or a plan within 30. A fix is released before its details are
+made public; the advisory then names the fixed version and credits the reporter, if they want that. How a fix is
+made is in [CONTRIBUTING.md](https://github.com/MaymiPR/rmfakecloud-rs/blob/main/CONTRIBUTING.md#security-fixes).
+
 The config file holds the tokens: keep it readable by its owner only (rmapi writes it that way on Linux and macOS),
 and never attach it to an issue. `rmapi reset` removes it.

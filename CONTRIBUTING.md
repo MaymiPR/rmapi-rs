@@ -43,6 +43,13 @@ A change to what rmapi does comes with a test.
 5. [Dependabot](.github/dependabot.yml) opens pull requests for crates and Actions every week; they pass the same
    checks.
 
+## Security fixes
+
+A fix for a reported weakness follows the project's
+[security fix flow](https://github.com/MaymiPR/rmfakecloud-rs/blob/main/CONTRIBUTING.md#security-fixes):
+a draft advisory, neutral branch and pull request titles, the release, then the advisory. Never describe an unfixed
+weakness in a public issue, pull request, commit message or CHANGELOG entry.
+
 ## Making a release
 
 1. `CHANGELOG.md` holds the version's entries under `## Unreleased`.
