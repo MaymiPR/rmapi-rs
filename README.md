@@ -242,6 +242,20 @@ rmapi = { git = "https://github.com/MaymiPR/rmapi-rs", rev = "<commit>", default
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
 
+## Security
+
+**What it protects.** The config file with the device and user tokens is written readable by its owner only on
+Linux and macOS. Every connection uses TLS with the server's certificate checked.
+
+**What it does not.** rmapi does what the server it talks to says: a server you do not trust can change or remove
+your library. Anyone who can read the config file has the tokens, which give full access to the account.
+`mget -d` removes local files that are gone from the cloud, as its name says.
+
+**What you do.** Keep the config file to yourself, and use `rmapi reset` to remove it from a machine you leave.
+
+A way to make rmapi send a token where it should not, or write outside the folder a command was given, is a
+security bug: please report it privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue.
+
 ## License
 
 [AGPL-3.0](LICENSE), as the Go rmapi it is ported from. rmapi was written by Javier Uruen Val and is maintained by
