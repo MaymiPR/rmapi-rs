@@ -53,8 +53,10 @@ RMAPI_HOST=https://cloud.example.com rmapi ls /
 ```
 
 The prompt then names that server's page instead of my.remarkable.com. On rmfakecloud-rs, **Devices** in the web UI
-shows the one-time code; on rmfakecloud, its web UI's code page. Pair once; later runs need `RMAPI_HOST` (or the
-hosts in the config file) every time, because the tokens belong to that server. A server with a certificate from
+shows the one-time code; on rmfakecloud, its web UI's code page. Pairing saves the server's hosts in the config file with
+the tokens, so later runs reach the same server without `RMAPI_HOST`. The tokens are sent only to those hosts: with
+`RMAPI_HOST` or `RMAPI_AUTH` pointing elsewhere, rmapi sends nothing and says which host they belong to. A config
+paired without hosts (by the Go rmapi) needs `RMAPI_HOST` every time, or a new pairing. A server with a certificate from
 its own CA needs `cafile` in the config file or `RMAPI_CA_FILE`.
 
 ## Use
@@ -126,7 +128,7 @@ It is the Go rmapi's file, so an existing one keeps working:
 ```yaml
 devicetoken: <set by pairing>
 usertoken: <renewed by rmapi>
-# for a self-hosted cloud (all three optional):
+# for a self-hosted cloud (saved by pairing; the tokens go to these hosts only):
 authhost: https://cloud.example.com
 synchost: https://cloud.example.com
 connecthost: https://cloud.example.com
@@ -136,7 +138,7 @@ cafile: /path/to/ca.pem
 
 | Variable | Effect |
 |---|---|
-| `RMAPI_HOST` | one host for auth, sync and pairing (a self-hosted cloud); wins over the config file |
+| `RMAPI_HOST` | one host for auth, sync and pairing (a self-hosted cloud); for a config whose hosts are saved, it must name the same host |
 | `RMAPI_AUTH` | the auth host only |
 | `RMAPI_CONFIG` | the config file |
 | `RMAPI_CACHE_DIR` | the folder of the tree cache (default: the platform's cache folder, `rmapi`) |
@@ -244,12 +246,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 
 ## Security
 
-**What it protects.** The config file with the device and user tokens is written readable by its owner only on
-Linux and macOS. Every connection uses TLS with the server's certificate checked.
+**What it protects.** The config file with the device and user tokens is kept readable by its owner only on Linux
+and macOS, set again at every save. The tokens are sent only to the hosts saved with them at pairing. Every
+connection uses TLS with the server's certificate checked. `get --extract` writes only safe file names, and names
+are printed with control characters shown as `?`.
 
 **What it does not.** rmapi does what the server it talks to says: a server you do not trust can change or remove
 your library. Anyone who can read the config file has the tokens, which give full access to the account.
-`mget -d` removes local files that are gone from the cloud, as its name says.
+`mget -d` removes local files of documents that are gone from the cloud, as its name says; a library whose root
+is missing removes nothing.
 
 **What you do.** Keep the config file to yourself, and use `rmapi reset` to remove it from a machine you leave.
 
