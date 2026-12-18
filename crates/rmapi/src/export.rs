@@ -23,7 +23,6 @@ use crate::templates::{Drawn, Seg, Shape, Templates};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
 use std::path::Path;
 
 /// The paper of a tablet, in the units pages are drawn in, with the density of its screen.
@@ -110,14 +109,14 @@ impl Archive {
     pub fn from_zip(path: &Path) -> Result<Archive> {
         let mut zr = zip::ZipArchive::new(std::fs::File::open(path)?)?;
         let mut a = Archive::default();
+        let mut left = crate::upload::MAX_UNZIPPED;
         for i in 0..zr.len() {
             let mut f = zr.by_index(i)?;
             let name = f.name().unwrap_or_default().to_string();
             if name.ends_with("-metadata.json") {
                 continue;
             }
-            let mut buf = Vec::new();
-            f.read_to_end(&mut buf)?;
+            let buf = crate::upload::read_entry(&mut f, &mut left)?;
             a.add_file(&name, buf);
         }
         a.finish();

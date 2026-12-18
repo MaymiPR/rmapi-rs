@@ -20,7 +20,7 @@ use super::v6::{self, END, Id, Reader, TAG_BYTE4};
 use crate::error::{Error, Result};
 use diff::Tag;
 use md::{char_code, code_char};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use uuid::Uuid;
 
 /// What an item of typed text holds.
@@ -62,7 +62,7 @@ impl TextItem {
     }
     /// The id of the item's last character.
     fn last_id(&self) -> Id {
-        (self.id.0, self.id.1 + self.len() - 1)
+        (self.id.0, self.id.1.saturating_add(self.len() - 1))
     }
 }
 
@@ -278,18 +278,20 @@ impl TextBlock {
     /// Every character in reading order, deleted ones included.
     fn chars(&self) -> Vec<Ch> {
         let mut flat: Vec<(Id, Id, Id, Ch)> = Vec::new();
+        let anchors: BTreeSet<Id> = self.items.iter().flat_map(|it| [it.left, it.right]).collect();
         for it in &self.items {
             let glyphs: Vec<(Option<char>, Option<u32>)> = match &it.value {
-                _ if it.deleted > 0 => vec![(None, None); it.deleted.min(1 << 20) as usize],
+                _ if it.deleted > 0 => Vec::new(),
                 TextValue::Text(s) => s.chars().map(|c| (Some(c), None)).collect(),
                 TextValue::Code(c) => vec![(None, Some(*c))],
                 TextValue::Empty => vec![(None, None)],
             };
-            let last = glyphs.len() - 1;
-            for (k, (c, code)) in glyphs.into_iter().enumerate() {
-                let id = (it.id.0, it.id.1 + k as u64);
-                let left = if k == 0 { it.left } else { (it.id.0, it.id.1 + k as u64 - 1) };
-                let right = if k == last { it.right } else { (it.id.0, it.id.1 + k as u64 + 1) };
+            let shown = !glyphs.is_empty();
+            let len = if shown { glyphs.len() as u64 } else { it.deleted as u64 };
+            // ids that pass the end of the counter only come from a damaged file: such an item is left out
+            for (k, id, left, right) in v6::run_ids(it.id, it.left, it.right, len, shown, &anchors).unwrap_or_default()
+            {
+                let (c, code) = glyphs.get(k as usize).copied().unwrap_or((None, None));
                 flat.push((id, left, right, Ch { id, c, code }));
             }
         }
@@ -584,6 +586,11 @@ fn flat_opcodes(old: &[char], new: &[char]) -> Vec<diff::Opcode> {
         }
         // pair the changed lines in order: a line is an edit of another when at least half of it is the same
         let (n, m) = (i2 - i1, j2 - j1);
+        // past a million pairs the changed lines are replaced as a block, so the pairing stays small
+        if n.saturating_mul(m) > 1 << 20 {
+            ops.push((tag, pa[i1], pa[i2], pb[j1], pb[j2]));
+            continue;
+        }
         let sim: Vec<Vec<bool>> =
             (0..n).map(|x| (0..m).map(|y| diff::ratio(&a[i1 + x], &b[j1 + y]) >= 0.5).collect()).collect();
         let mut best = vec![vec![0usize; m + 1]; n + 1];

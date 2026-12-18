@@ -82,6 +82,10 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- Reading a page, a template or a document archive stays within fixed limits whatever the file claims: a run of
+  deleted typed characters keeps only the ids other text is anchored to, template expressions nest at most 64 deep
+  with at most 1024 tokens, every repeated tile and path segment of a template counts against its budget, and an
+  archive unpacks to at most 1 GiB. `templates::validate` draws the template once on a portrait page.
 - `ink::write_strokes` replaces the strokes in groups inside the layer too, as software 3.29 keeps grouped strokes,
   so emptying a layer takes all of its handwriting off.
 - `geta` and `ink::svg` draw a yellow highlight yellow again, not black: software 3.29 stores opaque black as the
