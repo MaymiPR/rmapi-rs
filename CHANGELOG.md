@@ -82,6 +82,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Fixed
 
+- A server with no library root no longer empties a library the cache knows to hold documents: the refresh is an
+  error instead. `mget -d` removes nothing when the library folder is empty and the local copy has files.
 - Reading a page, a template or a document archive stays within fixed limits whatever the file claims: a run of
   deleted typed characters keeps only the ids other text is anchored to, template expressions nest at most 64 deep
   with at most 1024 tokens, every repeated tile and path segment of a template counts against its budget, and an

@@ -191,8 +191,18 @@ impl Tree {
 
     /// Makes this tree match the server. Fetches only documents whose hash changed, and documents that were broken.
     /// Returns true when something changed. See [`Tree::lenient`] for a document that cannot be read.
+    ///
+    /// A server with no library root at all is an empty cloud only while this tree is empty too. Once the tree holds
+    /// documents, a missing root is an error: a library that is emptied still has a root, one with no rows.
     pub fn mirror(&mut self, remote: &dyn Remote, concurrency: usize) -> Result<bool> {
         let root = remote.get_root()?;
+        if root.hash.is_empty() && !self.docs.is_empty() {
+            return Err(Error::Format(format!(
+                "the server has no library root, but the cached library holds {} documents and folders; it is not \
+                 taken as empty (remove the cache to accept an empty cloud)",
+                self.docs.len()
+            )));
+        }
         if root.hash.is_empty() {
             let changed = !self.docs.is_empty() || !self.hash.is_empty();
             log::info!("empty cloud");
