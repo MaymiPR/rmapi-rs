@@ -58,10 +58,12 @@ pub fn write_rmdoc(remote: &dyn Remote, doc: &Doc, dest: &Path) -> Result<()> {
 /// Writes every file of `doc` into the folder `dir` (created when missing) under the name the cloud stores it by:
 /// `dir/<id>.metadata`, `dir/<id>.content`, `dir/<id>/<page>.rm`, ..., the layout of an unzipped `.rmdoc`. Each file
 /// is complete or absent. Returns the paths written. A stored name that would leave `dir` (absolute, `..`, a
-/// backslash or a drive) is refused before anything is written.
+/// backslash or a drive), or with a part that is not a safe file name (a control character, a reserved Windows name
+/// such as `CON`, a trailing dot or space), is refused before anything is written.
 pub fn write_extracted(remote: &dyn Remote, doc: &Doc, dir: &Path) -> Result<Vec<PathBuf>> {
     for f in &doc.files {
-        let bad = f.id.contains(['\\', ':']) || f.id.split('/').any(|p| p.is_empty() || p == "." || p == "..");
+        let bad = f.id.contains(['\\', ':'])
+            || f.id.split('/').any(|p| p.is_empty() || p == "." || p == ".." || safe_file_name(p) != p);
         if bad {
             return Err(Error::Format(format!("document {} holds a file named '{}'", doc.id(), f.id)));
         }
@@ -166,5 +168,9 @@ mod tests {
         doc.files[0].id = "../escape.rm".into();
         assert!(matches!(write_extracted(&r, t.doc("d").unwrap(), &out), Err(Error::Format(_))));
         assert!(!dir.path().join("escape.rm").exists());
+        for bad in ["d/CON.rm", "d/aux", "d/p1.rm.", "d/p\u{1b}.rm", "d/a*b.rm"] {
+            t.doc_mut("d").unwrap().files[0].id = bad.into();
+            assert!(write_extracted(&r, t.doc("d").unwrap(), &out).is_err(), "{bad}");
+        }
     }
 }

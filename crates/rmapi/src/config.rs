@@ -73,6 +73,20 @@ impl Hosts {
         h
     }
 
+    /// The hosts the config file names, without the environment: the hosts its tokens were issued by when it was
+    /// paired by this rmapi. None when the file names no auth host (a file the Go rmapi paired).
+    pub fn saved(config: &Config) -> Option<Hosts> {
+        config.get("authhost")?;
+        Some(Self::resolve_with(config, |_| None))
+    }
+
+    /// Records these hosts in `config`, so later runs use them without `RMAPI_HOST`.
+    pub fn save_to(&self, config: &mut Config) {
+        config.set("authhost", &self.auth);
+        config.set("synchost", &self.sync);
+        config.set("connecthost", &self.connect);
+    }
+
     /// The page where a user gets a one-time code for pairing.
     pub fn connect_url(&self) -> String {
         format!("{}/device/browser/connect", self.connect)
@@ -191,7 +205,10 @@ fn quote(v: &str) -> String {
 fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::PermissionsExt;
     let mut f = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    // a file that was already there keeps its old mode on open: set it on every write
+    f.set_permissions(fs::Permissions::from_mode(0o600))?;
     f.write_all(data)
 }
 
@@ -249,6 +266,29 @@ pub fn ca_file(config: &Config) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn every_save_leaves_the_file_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rmapi.conf");
+        fs::write(&path, "devicetoken: x\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        Config::load(&path).unwrap().save(&path).unwrap();
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    #[test]
+    fn saved_hosts_come_from_the_file_only() {
+        let mut c = Config::default();
+        assert_eq!(Hosts::saved(&c), None);
+        let h =
+            Hosts { auth: "https://a.example.com".into(), sync: "https://s.example.com".into(), connect: "c".into() };
+        h.save_to(&mut c);
+        assert_eq!(Hosts::saved(&c), Some(h.clone()));
+        assert_eq!(Hosts::saved(&Config::parse(&c.to_text()).unwrap()), Some(h));
+    }
 
     #[test]
     fn reads_the_go_config() {

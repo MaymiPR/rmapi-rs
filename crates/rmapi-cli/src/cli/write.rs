@@ -222,7 +222,7 @@ impl Shell {
         println!("dest: {}", a.remote_dir);
         let dir = self.folder(&a.remote_dir)?;
         let hidden = std::env::var("RMAPI_USE_HIDDEN_FILES").is_ok_and(|v| v != "0");
-        println!("\n{}", self.session.files.path(dir));
+        println!("\n{}", super::shown(&self.session.files.path(dir)));
         let mut docs = Vec::new();
         let start = Parent::Existing(dir);
         self.mput_dir(&a.src, &start, "", hidden, &mut docs)?;

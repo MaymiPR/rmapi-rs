@@ -167,6 +167,12 @@ impl std::fmt::Display for Coded {
 impl std::error::Error for Coded {}
 
 /// A "does not exist" error, exit code [`exit::NOT_FOUND`].
+/// A library name or path as it is printed on the terminal: control characters (escape sequences, line breaks)
+/// show as `?`, so a name cannot move the cursor, change colours or fake another line.
+pub fn shown(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+}
+
 pub fn not_found(text: impl Into<String>) -> anyhow::Error {
     Coded(exit::NOT_FOUND, text.into()).into()
 }

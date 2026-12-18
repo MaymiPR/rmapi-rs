@@ -98,6 +98,8 @@ pub struct Transport {
 /// The device description the cloud stores for a paired rmapi.
 pub const DEVICE_DESC: &str = "desktop-linux";
 const USER_AGENT: &str = concat!("rmapi/", env!("CARGO_PKG_VERSION"));
+/// The largest reply read from a server, 1 GiB: a larger one is an error, not an allocation.
+pub const MAX_REPLY: u64 = 1 << 30;
 
 impl Transport {
     /// Builds a client; fails when `ca_file` cannot be read or holds no PEM certificate.
@@ -348,7 +350,10 @@ impl Transport {
             .and_then(|v| v.trim().parse::<u64>().ok())
             .map(Duration::from_secs);
         let mut data = Vec::new();
-        resp.body_mut().as_reader().read_to_end(&mut data).map_err(ureq::Error::Io)?;
+        resp.body_mut().as_reader().take(MAX_REPLY + 1).read_to_end(&mut data).map_err(ureq::Error::Io)?;
+        if data.len() as u64 > MAX_REPLY {
+            return Err(ureq::Error::BodyExceedsLimit(MAX_REPLY));
+        }
         log::debug!("{method} {url} -> {status} ({} bytes)", data.len());
         Ok((Reply { status, body: data }, retry_after))
     }

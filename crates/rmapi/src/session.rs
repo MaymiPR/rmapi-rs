@@ -98,6 +98,20 @@ impl Session {
 pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> Result<Arc<Transport>> {
     let mut config = Config::load(config_path)?;
     let hosts = Hosts::resolve(&config);
+    // tokens go only to the hosts that issued them: another host (RMAPI_HOST, RMAPI_AUTH) needs its own config
+    let saved = Hosts::saved(&config);
+    if let Some(s) = &saved
+        && config.device_token().is_some()
+        && (s.auth != hosts.auth || s.sync != hosts.sync)
+    {
+        return Err(Error::Invalid(format!(
+            "the tokens in {} were issued by {}, not {}: unset RMAPI_HOST and RMAPI_AUTH, or pair with another \
+             config file (RMAPI_CONFIG)",
+            config_path.display(),
+            s.auth,
+            hosts.auth
+        )));
+    }
     let ca_file = config::ca_file(&config);
     let save_path = config_path.to_path_buf();
     let on_refresh = Box::new(move |t: &Tokens| {
@@ -134,6 +148,7 @@ pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> R
             transport.set_tokens(tokens.clone());
             config.set_device_token(&tokens.device);
             config.set_user_token("");
+            hosts.save_to(&mut config);
             config.save(config_path)?;
         }
         let fresh = Claims::parse(&tokens.user).is_some_and(|c| !c.expired(token::now(), 60));
@@ -147,6 +162,15 @@ pub fn sign_in(config_path: &std::path::Path, options: &mut SessionOptions) -> R
                 config.set_user_token(&tokens.user);
                 config.save(config_path)?;
                 return Ok(transport);
+            }
+            Err(Error::Unauthorized) if saved.is_none() => {
+                // a file paired without its hosts may be meant for another cloud: keep its tokens
+                return Err(Error::Invalid(format!(
+                    "{} refused the device token in {}; if it was paired with another cloud, set RMAPI_HOST to it, \
+                     otherwise remove its devicetoken line and pair again",
+                    hosts.auth,
+                    config_path.display()
+                )));
             }
             Err(Error::Unauthorized) => {
                 log::warn!("the device token is no longer valid; pair again");

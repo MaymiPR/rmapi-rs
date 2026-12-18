@@ -130,6 +130,11 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - `geta`: handwriting on a PDF page from software 3 lands where the tablet shows it. The tablet places it at 227
   units an inch on every page and screen; the export fitted it to the tablet's paper, which drew it too large and
   too high on most pages.
+- Pairing saves the hosts with the tokens (`authhost`, `synchost`, `connecthost`), so later runs need no
+  `RMAPI_HOST`, and saved tokens are sent only to the hosts that issued them. A config paired without hosts keeps
+  its tokens when the cloud refuses them. Names are printed with control characters as `?`; `get` refuses to
+  unpack a stored name that is not a safe file name; a server reply is read up to 1 GiB; the config file is made
+  private on every save.
 
 ### Known issues
 
