@@ -371,3 +371,14 @@ fn versions_3_and_5() {
         assert_eq!((s.points[0].x, s.points[0].y, s.points[0].width, s.points[0].pressure), (702.0, 50.0, 3.0, 0.5));
     }
 }
+
+#[test]
+fn every_fuzz_seed_is_read_and_written_without_a_panic() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds/lines_parse");
+    for e in std::fs::read_dir(dir).unwrap() {
+        let data = std::fs::read(e.unwrap().path()).unwrap();
+        let _ = crate::lines::parse(&data);
+        let _ = crate::lines::markdown(&data);
+        let _ = crate::lines::set_markdown(&data, "# A\nb", Default::default());
+    }
+}

@@ -93,11 +93,9 @@ impl File {
         for b in &self.blocks {
             scan_ids(&b.body, 0, &mut 0, &mut used);
         }
-        let n = authors.iter().map(|a| a.0).max().unwrap_or(0).max(used as u16) + 1;
-        if n > 255 {
-            return Err(Error::Invalid("the page has too many authors".into()));
-        }
-        authors.push((n, raw));
+        let n = u32::from(authors.iter().map(|a| a.0).max().unwrap_or(0).max(u16::from(used))) + 1;
+        let n = u8::try_from(n).map_err(|_| Error::Invalid("the page has too many authors".into()))?;
+        authors.push((u16::from(n), raw));
         let mut w = W::default();
         w.varuint(authors.len() as u64);
         for (n, id) in &authors {
@@ -111,7 +109,7 @@ impl File {
             Some(b) => b.body = w.d,
             None => self.blocks.insert(0, Block { head: [0, 1, 1, v6::BLOCK_AUTHOR_IDS], body: w.d }),
         }
-        Ok(n as u8)
+        Ok(n)
     }
 
     /// The largest id counter on the page, the characters of typed text included.
