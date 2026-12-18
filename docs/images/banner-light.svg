@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="rmapi-rs: the reMarkable cloud from your command line">
+  <g transform="translate(544 20) scale(2)" fill="none"><rect x="9" y="14" width="78" height="62" rx="9" stroke="#2447B8" stroke-width="5"/><path d="M24 36 L36 45 L24 54" stroke="#2447B8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 56 H64" stroke="#2447B8" stroke-width="5" stroke-linecap="round"/></g>
+  <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">
+    <text x="640" y="290" font-size="84" font-weight="700" fill="#2447B8" letter-spacing="1">rmapi-rs</text>
+    <text x="640" y="338" font-size="28" fill="#3b3d42">The reMarkable cloud from your command line</text>
+    <text x="640" y="392" font-size="20" fill="#7a7d82" letter-spacing="1">Browse   ·   Upload   ·   Export annotated PDFs   ·   Linux, macOS, Windows   ·   Open source</text>
+  </g>
+</svg>

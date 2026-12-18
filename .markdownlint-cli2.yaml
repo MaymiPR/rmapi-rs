@@ -1,6 +1,6 @@
 # markdownlint for the repository (the Lint workflow and scripts/check.sh run it). Tables use the compact separator
-# row, so the column-style rule is off. The pull request template starts at the second heading level, as GitHub
-# shows it under the pull request's title.
+# row, so the column-style rule is off. The README opens with a picture and badges, so inline HTML is allowed. The
+# pull request template starts at the second heading level, as GitHub shows it under the pull request's title.
 config:
   default: true
   MD013:
@@ -9,6 +9,7 @@ config:
     code_blocks: false
   MD024:
     siblings_only: true
+  MD033: false
   MD060: false
   MD041: false
 globs:
