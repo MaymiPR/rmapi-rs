@@ -323,6 +323,13 @@ impl Shell {
             }
         }
         if a.d {
+            // an empty folder in the library never empties a local copy that has files: that is a mistake to stop at
+            if keep.len() == 1 && std::fs::read_dir(&target)?.next().is_some() {
+                bail!(
+                    "not removing anything: the library folder is empty, so -d would remove everything in '{}'",
+                    target.display()
+                );
+            }
             remove_unlisted(&target, &keep)?;
         }
         if failed > 0 {

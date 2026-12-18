@@ -1,0 +1,41 @@
+# What `cargo deny check` holds every dependency to: no known advisory, no yanked version, a licence from the list
+# below, and no source but crates.io. CI runs it on every pull request and once a week, so an advisory published
+# against a version already in Cargo.lock shows without a change here.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# an advisory that does not apply is named here with the reason, never switched off as a class
+ignore = []
+
+[licenses]
+version = 2
+# every licence a dependency may carry; all of them can be combined with this project's AGPL-3.0-only
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "ISC",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "AGPL-3.0-only",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+
+[bans]
+# two versions of one crate are the ecosystem moving, not a fault of this project
+multiple-versions = "allow"
+wildcards = "deny"
+# the command line takes the library from this repository by path; neither is published to crates.io
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
