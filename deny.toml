@@ -32,9 +32,9 @@ unused-allowed-license = "allow"
 [bans]
 # two versions of one crate are the ecosystem moving, not a fault of this project
 multiple-versions = "allow"
-# allowed, because cargo-deny counts the command line's path dependency on the library of this repository as a
-# wildcard; a dependency from crates.io with a "*" version is caught in review
-wildcards = "allow"
+wildcards = "deny"
+# the command line takes the library of this repository by path; neither is published to crates.io
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"
