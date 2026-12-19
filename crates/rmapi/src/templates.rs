@@ -600,8 +600,8 @@ fn names_of(t: &Value, w: f64, h: f64) -> Names {
             }
         }
     }
-    names.0.entry("foreground".into()).or_insert(Val::Text("#000000".into()));
-    names.0.entry("background".into()).or_insert(Val::Text("#ffffff".into()));
+    names.0.entry("foreground".into()).or_insert_with(|| Val::Text("#000000".into()));
+    names.0.entry("background".into()).or_insert_with(|| Val::Text("#ffffff".into()));
     names
 }
 

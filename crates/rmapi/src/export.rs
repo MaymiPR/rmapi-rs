@@ -1351,10 +1351,7 @@ pub fn render_with(a: &Archive, templates: &Templates, fonts: &Fonts, o: &Option
             }
             let mut doc = Document::with_version("1.5");
             let resources = drawing_resources(&mut doc);
-            let kids = kept
-                .iter()
-                .map(|s| new_sheet(&mut doc, templates, fonts, s, a.landscape, &resources))
-                .collect::<Result<Vec<_>>>()?;
+            let kids = kept.iter().map(|s| new_sheet(&mut doc, templates, fonts, s, a.landscape, &resources)).collect();
             finish(doc, kids, o)
         }
     }
@@ -1368,7 +1365,7 @@ fn new_sheet(
     s: &Sheet,
     landscape: bool,
     resources: &[(&'static str, Dictionary)],
-) -> Result<ObjectId> {
+) -> ObjectId {
     let (w, h, ops, m) = sheet(templates, fonts, &s.template, s.paper, s.drawn.as_ref(), landscape);
     let content = doc.add_object(Stream::new(Dictionary::new(), ops.into_bytes()));
     let mut res = Dictionary::new();
@@ -1382,7 +1379,7 @@ fn new_sheet(
         "Contents" => content,
     });
     grow_box(doc, page, s.drawn.as_ref().and_then(|p| ink_bounds(p, &m, fonts)), (0.0, 0.0, w, h));
-    Ok(page)
+    page
 }
 
 /// The document's PDF, its pages in the order of the document, with the ink of each page on it.
@@ -1412,7 +1409,7 @@ fn pdf_with_ink(
     let mut used = HashSet::new();
     for s in &sheets {
         let Some(src) = s.target.and_then(|t| source.get(t).copied()) else {
-            kids.push(new_sheet(&mut doc, templates, fonts, s, landscape, &resources)?);
+            kids.push(new_sheet(&mut doc, templates, fonts, s, landscape, &resources));
             continue;
         };
         let mut dict = originals[&src].clone();

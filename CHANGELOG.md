@@ -142,4 +142,4 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 
 ### Known issues
 
-- `geta` draws typed text as plain paragraphs without styles, does not draw templates, and does not export EPUBs.
+- `geta` draws an EPUB without its PDF on blank sheets.

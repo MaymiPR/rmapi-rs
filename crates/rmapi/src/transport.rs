@@ -246,7 +246,7 @@ impl Transport {
         let content_type =
             if name == "root.docSchema" { "text/plain; charset=UTF-8" } else { "application/octet-stream" };
         let headers = [
-            ("rm-filename", name.clone()),
+            ("rm-filename", name),
             ("x-goog-hash", format!("crc32c={}", crc32c_base64(data))),
             ("content-type", content_type.to_string()),
         ];

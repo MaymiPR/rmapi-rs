@@ -355,7 +355,7 @@ fn format_entry(compact: bool, path: &str, folder: bool) -> String {
     let path = shown(path);
     match (compact, folder) {
         (true, true) => format!("{path}/"),
-        (true, false) => path.to_string(),
+        (true, false) => path,
         (false, true) => format!("[d] {path}"),
         (false, false) => format!("[f] {path}"),
     }

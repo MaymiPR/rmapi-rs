@@ -11,7 +11,7 @@ fn sheet_pdf(template: &str, paper: Paper, page: Page) -> Vec<u8> {
     let mut doc = Document::with_version("1.5");
     let resources = drawing_resources(&mut doc);
     let s = Sheet { template: template.into(), paper, target: None, drawn: Some(page) };
-    let page = new_sheet(&mut doc, &Templates::none(), Fonts::free(), &s, false, &resources).unwrap();
+    let page = new_sheet(&mut doc, &Templates::none(), Fonts::free(), &s, false, &resources);
     finish(doc, vec![page], &Options::default()).unwrap()
 }
 
