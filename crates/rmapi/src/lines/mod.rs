@@ -153,7 +153,7 @@ pub fn parse_with(data: &[u8], fonts: &Fonts) -> Result<Page> {
     }
 }
 
-/// The typed text of a page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###` for
+/// The typed text of a page as Markdown, the way rmObsidian writes page notes: `#` for the title, `##` and `###` for
 /// the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbered items as the tablet numbers
 /// them, a tab per list level, and `**bold**` and `*italic*`. None when the page has no typed text (pages before
 /// version 6 have none). [`set_markdown`] writes it back.

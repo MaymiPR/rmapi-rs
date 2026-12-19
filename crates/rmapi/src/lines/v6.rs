@@ -501,7 +501,7 @@ struct Style {
 }
 
 /// What a paragraph is. Codes 0 to 7 are in rmscene; 8 to 11 and the extra values were read off pages written on a
-/// Paper Pro Move with software 3.29 (rMObsidian), where each list kind has a second code for indented items.
+/// Paper Pro Move with software 3.29 (rmObsidian), where each list kind has a second code for indented items.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     Body,
@@ -612,7 +612,7 @@ struct Set {
 /// subheading, a second subheading and body text 115.36, 85.75 and 63.29 apart, and paragraphs of body text and of
 /// lists 69.55 apart. These are the sizes laid out at; each face is drawn at its scale ([`Fonts::scale`]). A first line of body text has its
 /// baseline 32.5 below the top and the lines of a paragraph that wraps are 45.5 apart (two screenshots of the same
-/// tablet); body text to a title is 169 (rMObsidian).
+/// tablet); body text to a title is 169 (rmObsidian).
 const BODY: Set = Set { face: Face::Sans, size: 32.0, first: 32.5, above: 32.5, below: 37.05, pitch: 45.5 };
 const TITLE: Set =
     Set { face: Face::Serif, size: 64.0, first: 4.0 + 0.925 * 64.0, above: 132.0, below: 34.36, pitch: 86.0 };
@@ -991,7 +991,7 @@ pub(crate) fn span_md(text: &str, bold: bool, italic: bool) -> String {
     format!("{lead}{mark}{core}{mark}{trail}")
 }
 
-/// The typed text of a v6 page as Markdown, the way rMObsidian writes page notes: `#` for the title, `##` and `###`
+/// The typed text of a v6 page as Markdown, the way rmObsidian writes page notes: `#` for the title, `##` and `###`
 /// for the two subheadings, `-` for bullets, `- [ ]` and `- [x]` for check boxes, numbers as the tablet shows them,
 /// a tab per list level, and bold and italic. None when the page has no typed text.
 pub(super) fn markdown(data: &[u8]) -> Result<Option<String>> {

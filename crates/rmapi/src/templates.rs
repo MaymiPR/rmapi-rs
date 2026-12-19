@@ -6,7 +6,7 @@
 //! over them. Nothing of reMarkable's is part of this project. Hexagon templates are drawn by the tablet itself, without a file; their measures are built in.
 //!
 //! Format reference: RemarkableCustomTemplates, docs/template-format.md
-//! (<https://github.com/cuttlefisch/RemarkableCustomTemplates>). This follows the same reading as rMObsidian's
+//! (<https://github.com/cuttlefisch/RemarkableCustomTemplates>). This follows the same reading as rmObsidian's
 //! `rm_templates.py`, which was checked against pages of a Paper Pro Move with software 3.29.
 
 use serde_json::Value;
@@ -633,7 +633,7 @@ fn hexagons(side: f64, cx: f64, cy: f64, view: View) -> Drawn {
 }
 
 /// The hexagon templates, which the tablet draws without a file: side, and the centre of one hexagon from the
-/// middle of the page and its top. Measured on a Paper Pro Move (rMObsidian).
+/// middle of the page and its top. Measured on a Paper Pro Move (rmObsidian).
 fn hexagon(name: &str) -> Option<(f64, f64, f64)> {
     match name {
         "P Hexagon small" => Some((25.8, -189.65, 387.8)),

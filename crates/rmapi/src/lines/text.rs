@@ -8,9 +8,9 @@
 //! removed ones become tombstones (items split exactly where the tablet's own files split them), and new characters
 //! come from an author of their own, so their ids never clash with the tablet's.
 //!
-//! The Markdown is the one [`super::markdown`] reads, the way rMObsidian writes page notes. The block format follows
+//! The Markdown is the one [`super::markdown`] reads, the way rmObsidian writes page notes. The block format follows
 //! rmscene (github.com/ricklupton/rmscene); the extra values that software 3.29 stores with list and heading styles
-//! were measured on a Paper Pro Move (rMObsidian).
+//! were measured on a Paper Pro Move (rmObsidian).
 
 mod diff;
 mod md;
@@ -915,7 +915,7 @@ fn apply(file: &mut File, md: &str, author: Uuid) -> Result<bool> {
 
 /// Returns the v6 page `page` with its typed text changed to match `md`, written as `author`.
 ///
-/// `md` is Markdown as [`super::markdown`] reads it, the way rMObsidian writes page notes: `#`, `##` and `###`
+/// `md` is Markdown as [`super::markdown`] reads it, the way rmObsidian writes page notes: `#`, `##` and `###`
 /// headings, `-` bullets, `- [ ]` and `- [x]` check boxes, numbered items, a tab (or two or four spaces) per list
 /// level, `**bold**` and `*italic*`. The text changes the way the tablet changes it:
 /// - Characters that stay keep their ids; removed ones stay as deleted items (tombstones), and new ones get ids of

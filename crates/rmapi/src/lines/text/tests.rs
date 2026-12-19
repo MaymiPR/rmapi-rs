@@ -19,7 +19,7 @@ fn text_of(page: &[u8]) -> TextBlock {
     text_block(&File::parse(page).unwrap()).unwrap().unwrap()
 }
 
-/// The pages of the fixtures with typed text, and their text as rMObsidian reads it.
+/// The pages of the fixtures with typed text, and their text as rmObsidian reads it.
 const FIXTURES: [(&str, &str); 8] = [
     ("Bold_Heading_Bullet_Normal", "### A\n# new line\n- B is a letter of the alphabet\nC"),
     ("Normal_AB", "AB"),
@@ -67,7 +67,7 @@ fn the_fixtures_are_written_back_as_read() {
         assert_eq!(t.bytes(), blk.body, "{name}: the text block");
         // the text as it is keeps the page's characters and their ids. A paragraph without a stored style gets one,
         // an empty last line goes (the Markdown has none), and an indented line of body text loses its indent, as in
-        // rMObsidian.
+        // rmObsidian.
         let same = set_markdown(&raw, md, author()).unwrap();
         if name != "text_multiple_lines" {
             assert_eq!(md_of(&same), md, "{name}");
@@ -103,7 +103,7 @@ fn a_blank_page_takes_text_and_reads_it_back() {
     assert_eq!(page_with_markdown("", author()).unwrap(), crate::ink::blank_page(820, 1458, author()));
 }
 
-/// What rMObsidian writes comes back as it was written, from a blank page and as an edit of another text.
+/// What rmObsidian writes comes back as it was written, from a blank page and as an edit of another text.
 #[test]
 fn markdown_round_trips() {
     let texts = [

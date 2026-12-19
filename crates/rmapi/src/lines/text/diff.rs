@@ -1,5 +1,5 @@
 //! Python's `difflib.SequenceMatcher` without junk heuristics (`autojunk=False`, no junk function), which
-//! rMObsidian's merges were written against: the same opcodes give the same merges.
+//! rmObsidian's merges were written against: the same opcodes give the same merges.
 
 use std::collections::HashMap;
 use std::hash::Hash;
