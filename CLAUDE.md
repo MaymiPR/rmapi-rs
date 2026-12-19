@@ -9,7 +9,7 @@ in ddvk/rmapi. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 ## The check
 
 ```text
-scripts/check.sh      markdown, yaml, workflows, shell, rustfmt, clippy, library docs, tests
+scripts/check.sh      secrets, markdown, yaml, workflows, shell, dependencies, rustfmt, clippy, library docs, tests
 ```
 
 Run it before every push. It prints one `CHECK` line and exits 0 only when no step failed and none is incomplete.

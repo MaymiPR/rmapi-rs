@@ -14,7 +14,7 @@ Rust stable. On Windows the checks run in Git Bash.
 
 ```sh
 cargo build
-scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, library docs, tests
+scripts/check.sh      # secrets, markdown, yaml, workflows, shell, dependencies, rustfmt, clippy, library docs, tests
 ```
 
 `scripts/check.sh` prints one `CHECK` line and exits 0 only when no step failed and none is incomplete. It needs
@@ -27,6 +27,7 @@ scripts/check.sh      # markdown, yaml, workflows, shell, rustfmt, clippy, libra
 | `crates/rmapi/tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
 | `crates/rmapi-cli/tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
 | `crates/rmapi-cli/tests/parity.rs` | the same commands through the Go rmapi and this one; runs with `RMAPI_GO_BIN` set and `--ignored` |
+| `fuzz/` | fuzz targets for every parser of outside files, with their seeds; `scripts/fuzz.sh` runs them (CI does) |
 
 The check also builds, lints and tests the library without its `net` feature, and builds its documentation with
 warnings as errors: every public item has rustdoc.
@@ -68,7 +69,10 @@ weakness in a public issue, pull request, commit message or CHANGELOG entry.
 | `Cargo.toml` | the workspace and the version both crates share |
 | `crates/rmapi/` | the library: `src/lib.rs` and its modules, its tests and sample files |
 | `crates/rmapi-cli/` | the binary `rmapi`: `src/main.rs`, `src/cli/`, its tests and the fake cloud they use |
-| `scripts/` | `check.sh` |
+| `docs/` | the user guides the README links to, and its pictures (`docs/images`) |
+| `fuzz/` | the fuzz targets and their seeds, a workspace of its own |
+| `scripts/` | `check.sh`, `check_secrets.sh` (the check's secrets step) and `fuzz.sh` |
+| `deny.toml` | the advisories, licences and sources `cargo deny` accepts |
 | `.github/` | the workflows, Dependabot's settings, issue forms, pull request template |
 
 ## Where the code is
