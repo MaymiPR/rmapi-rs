@@ -1469,6 +1469,102 @@ pub fn pdf_page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64)>> {
 /// SVG elements drawing `lines`, in the units of their points, with the pen models of the PDF export, and pens as
 /// light as the tablet's screen shows them ([`screen_ink`]) when `screen`. `tilted` says the points store the tilt of the pen (v3
 /// and v5 pages), not the direction of the stroke.
+/// A colour as `#rrggbb`.
+fn svg_hex((r, g, b): Rgb) -> String {
+    format!("#{:02x}{:02x}{:02x}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)
+}
+
+/// The marks of typed text (bullets, check boxes, the line through a ticked item) as SVG paths, in the page's units
+/// (y down), in their own colours.
+pub(crate) fn svg_shapes(shapes: &[Shape]) -> String {
+    let mut s = String::new();
+    for shape in shapes {
+        let mut d = String::new();
+        for seg in &shape.segs {
+            match *seg {
+                Seg::M(x, y) => d.push_str(&format!("M{x:.2} {y:.2}")),
+                Seg::L(x, y) => d.push_str(&format!("L{x:.2} {y:.2}")),
+                Seg::C(a, b, c, e, f, g) => d.push_str(&format!("C{a:.2} {b:.2} {c:.2} {e:.2} {f:.2} {g:.2}")),
+                Seg::Z => d.push('Z'),
+            }
+        }
+        let fill = shape.fill.map_or("none".to_string(), svg_hex);
+        let stroke = shape.stroke.map_or(String::new(), |c| {
+            format!(
+                " stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                svg_hex(c),
+                shape.width
+            )
+        });
+        s.push_str(&format!("<path d=\"{d}\" fill=\"{fill}\"{stroke}/>\n"));
+    }
+    s
+}
+
+/// Typed text as SVG, every letter drawn as its outline in `fonts`, as the PDF export draws it: each letter's
+/// outline once in `defs`, then placed where the layout puts it. The text itself is not in the SVG, only the shapes
+/// of its letters.
+pub(crate) fn svg_text(runs: &[TextRun], fonts: &Fonts) -> String {
+    let mut defs = String::new();
+    let mut uses = String::new();
+    let mut ids: HashMap<(crate::fonts::Face, char), Option<(usize, f32)>> = HashMap::new();
+    for t in runs {
+        let mut x = t.x;
+        for c in t.text.chars() {
+            if !c.is_whitespace() {
+                let next = ids.len();
+                let glyph = *ids.entry((t.face, c)).or_insert_with(|| {
+                    let (path, upm) = fonts.outline(t.face, c);
+                    let d = svg_path_of_pdf(&path);
+                    if d.is_empty() || upm <= 0.0 {
+                        return None;
+                    }
+                    defs.push_str(&format!("<path id=\"g{next}\" d=\"{d}\"/>\n"));
+                    Some((next, upm))
+                });
+                if let Some((id, upm)) = glyph {
+                    let k = t.size / upm;
+                    uses.push_str(&format!(
+                        "<use href=\"#g{id}\" transform=\"matrix({k:.5} 0 0 {:.5} {x:.2} {:.2})\"/>\n",
+                        -k, t.y
+                    ));
+                }
+            }
+            x += fonts.advance(t.face, c, t.size);
+        }
+    }
+    if uses.is_empty() {
+        return String::new();
+    }
+    format!("<defs>\n{defs}</defs>\n<g fill=\"{}\">\n{uses}</g>\n", svg_hex(crate::lines::v6::TEXT_INK))
+}
+
+/// A path of pdf operators (`x y m`, `x y l`, `x1 y1 x2 y2 x y c`, `h`) as SVG path data; empty for anything else.
+fn svg_path_of_pdf(ops: &str) -> String {
+    let mut d = String::new();
+    let mut nums: Vec<&str> = Vec::new();
+    for tok in ops.split_whitespace() {
+        let (op, want) = match tok {
+            "m" => ('M', 2),
+            "l" => ('L', 2),
+            "c" => ('C', 6),
+            "h" => ('Z', 0),
+            n if n.parse::<f32>().is_ok() => {
+                nums.push(n);
+                continue;
+            }
+            _ => return String::new(),
+        };
+        if nums.len() != want {
+            return String::new();
+        }
+        d.push(op);
+        d.push_str(&nums.join(" "));
+        nums.clear();
+    }
+    d
+}
+
 pub(crate) fn svg_lines(lines: &[Line], tilted: bool, screen: bool) -> String {
     let hex = |(r, g, b): Rgb| {
         format!("#{:02x}{:02x}{:02x}", (r * 255.0).round() as u8, (g * 255.0).round() as u8, (b * 255.0).round() as u8)

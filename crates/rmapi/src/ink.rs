@@ -175,6 +175,26 @@ pub fn svg_with(page: &[u8], frame: Frame, look: Look) -> Result<String> {
     Ok(out)
 }
 
+/// A v6 page as an SVG image of `frame` (in page units), as the tablet's screen shows it: the marks of typed text
+/// (bullets, check boxes), its typed text laid out and drawn in `fonts`, each letter as its outline as the PDF export
+/// draws it, and its ink on top ([`svg`]). The SVG holds only shapes: the page's text is not in it as text. The
+/// template is not drawn.
+pub fn page_svg(page: &[u8], frame: Frame, fonts: &crate::fonts::Fonts) -> Result<String> {
+    if lines::version(page) != Some(6) {
+        return Err(Error::Invalid("the ink of .rm pages of version 6 is drawn as SVG".into()));
+    }
+    let (p, _) = v6::scene_with(page, fonts)?;
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" width=\"{:.0}\" height=\"{:.0}\">\n",
+        frame.x, frame.y, frame.w, frame.h, frame.w, frame.h
+    );
+    out.push_str(&crate::export::svg_shapes(&p.shapes));
+    out.push_str(&crate::export::svg_text(&p.text, fonts));
+    out.push_str(&crate::export::svg_lines(&p.lines, false, true));
+    out.push_str("</svg>\n");
+    Ok(out)
+}
+
 // ---------------------------------------------------------------- writing
 
 /// An item of a CRDT sequence: (its block, its place, whether it has a value).

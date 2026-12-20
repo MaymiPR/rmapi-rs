@@ -129,6 +129,40 @@ fn the_ink_of_a_page_as_svg() {
 }
 
 #[test]
+fn a_page_with_typed_text_as_svg_draws_its_letters_marks_and_ink() {
+    let fonts = crate::fonts::Fonts::free();
+    let typed = crate::lines::page_with_markdown("# Shopping\n- Bread", author(1)).unwrap();
+    let page = write_strokes(&typed, "Carried", &[stroke(17, &[(-50.0, 900.0), (50.0, 900.0)])], author(2)).unwrap();
+    let frame = Frame::of_page(&page);
+    let svg = page_svg(&page, frame, fonts).unwrap();
+    assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-410.0 0.0 820.0 1458.0\""), "{svg}");
+    // every letter that is not a space is placed once, each different letter outlined once
+    let letters = "ShoppingBread";
+    assert_eq!(svg.matches("<use href=\"#g").count(), letters.len(), "{svg}");
+    let distinct: std::collections::HashSet<char> = letters.chars().collect();
+    assert_eq!(svg.matches("<path id=\"g").count(), distinct.len(), "{svg}");
+    // placed where the layout puts them: the first letter at the start of the title's first run, on its baseline
+    let laid = crate::lines::v6::scene_with(&page, fonts).unwrap().0.text;
+    let first = &laid[0];
+    let k = first.size / fonts.outline(first.face, 'S').1;
+    assert!(
+        svg.contains(&format!("transform=\"matrix({k:.5} 0 0 {:.5} {:.2} {:.2})\"", -k, first.x, first.y)),
+        "{svg}"
+    );
+    // the bullet of the list item is drawn, and the ink lies on top of the text
+    assert!(!crate::lines::v6::scene_with(&page, fonts).unwrap().0.shapes.is_empty());
+    let marks = svg.find("<path d=").unwrap();
+    assert!(marks < svg.find("<defs>").unwrap(), "{svg}");
+    assert!(svg.rfind("<path d=\"M-50.0 900.0 L50.0 900.0\"").unwrap() > svg.find("</g>").unwrap(), "{svg}");
+    // the text itself is not in the SVG: only the shapes of its letters
+    assert!(!svg.contains("Shopping") && !svg.contains("Bread") && !svg.contains("<text"), "{svg}");
+    // the ink alone, as before, has none of it
+    let ink = svg_with(&page, frame, Look::Screen).unwrap();
+    assert!(!ink.contains("<use") && ink.contains("<path d=\"M-50.0 900.0 L50.0 900.0\""), "{ink}");
+    assert!(page_svg(&[0u8; 40], frame, fonts).is_err());
+}
+
+#[test]
 fn authors_are_stored_in_the_order_the_content_writes_them() {
     // A Paper Pro Move's page whose .content names its author f33d7d92-15ac-579f-bdf2-004a26398e22 stores that
     // uuid's 16 bytes as they are written, not swapped (the AuthorIds block of a real page).
