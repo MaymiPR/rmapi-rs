@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rmapi", "crates/rmapi-cli"]
+members = ["crates/rmapi", "crates/rmapi-cli", "crates/rm-system"]
 resolver = "3"
 
 [workspace.package]

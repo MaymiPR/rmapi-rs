@@ -139,6 +139,14 @@ Without it, a program implements `sync::Remote` over its own store:
 rmapi = { git = "https://github.com/MaymiPR/rmapi-rs", rev = "<commit>", default-features = false }
 ```
 
+The crate `rm-system` in `crates/rm-system` is for programs that run on the tablet: its `persist` module makes a
+change to the system files under `/etc` last over a restart and take effect at once, also where `/etc` is an overlay
+on a read-only root (the Paper Pro family). It does not depend on `rmapi`:
+
+```toml
+rm-system = { git = "https://github.com/MaymiPR/rmapi-rs", rev = "<commit>" }
+```
+
 `cargo doc --open -p rmapi` shows the API.
 
 ## Documentation

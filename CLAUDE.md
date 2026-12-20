@@ -2,7 +2,8 @@
 
 rmapi-rs is a command-line client for the reMarkable cloud and self-hosted clouds (AGPL-3.0), a Rust port of
 ddvk/rmapi. It is a workspace: the library `crates/rmapi` (the formats and the sync model, with the HTTP client,
-config and sign-in behind its default `net` feature) and the binary `crates/rmapi-cli` (`main.rs` and `cli/`).
+config and sign-in behind its default `net` feature), the binary `crates/rmapi-cli` (`main.rs` and `cli/`), and
+`crates/rm-system`, the lasting changes to a tablet's system files that the tools on the tablet share.
 rmfakecloud-rs uses the library, pinned to a commit. The Go rmapi v0.0.35 it replaces is on the `master` branch and
 in ddvk/rmapi. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 

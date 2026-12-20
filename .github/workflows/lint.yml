@@ -60,7 +60,7 @@ jobs:
           ./actionlint -color
 
       - name: Shell scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh crates/rm-system/tests/*.sh
 
   rust:
     name: Rust format and clippy
@@ -98,4 +98,4 @@ jobs:
       - name: Library documentation, zero warnings
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --no-deps -p rmapi
+        run: cargo doc --locked --no-deps -p rmapi -p rm-system

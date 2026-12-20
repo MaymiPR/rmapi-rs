@@ -184,3 +184,10 @@ jobs:
       - name: Library tests without the net feature
         if: env.CODE == 'true'
         run: cargo test --locked -p rmapi --no-default-features
+
+      # rm-system's lasting writes on real mounts shaped like the tablet's (an overlay on a read-only root), as root
+      - name: Lasting writes on a real overlay
+        if: env.CODE == 'true' && runner.os == 'Linux'
+        run: |
+          bin=$(cargo test --locked -p rm-system --lib --no-run --message-format=json | jq -r 'select(.executable != null and .profile.test) | .executable')
+          sudo crates/rm-system/tests/overlay.sh "$bin"
