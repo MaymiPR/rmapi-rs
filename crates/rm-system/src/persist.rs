@@ -358,13 +358,14 @@ mod private {
                 )?;
             }
             let out = f();
-            if writable && was_read_only {
-                if let Err(e) = read_only_again(&root) {
-                    eprintln!(
-                        "note: {e}. Every program still sees / as read-only and cannot write to it; only the \
-                         partition underneath stays writable until the next restart, which makes it read-only again"
-                    );
-                }
+            if writable
+                && was_read_only
+                && let Err(e) = read_only_again(&root)
+            {
+                eprintln!(
+                    "note: {e}. Every program still sees / as read-only and cannot write to it; only the \
+                     partition underneath stays writable until the next restart, which makes it read-only again"
+                );
             }
             Ok(out)
         }
@@ -411,8 +412,11 @@ mod tests {
                 let _ = fs::remove_dir_all(&self.0);
             }
         }
+        // a count as well as the time: a clock that ticks in microseconds (macOS) gives two tests the same time
+        static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let k = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let dir = std::env::temp_dir().join(format!("persist-test-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("persist-test-{}-{n}-{k}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         (dir.clone(), Gone(dir))
     }
