@@ -4,6 +4,14 @@ User-facing changes per version, newest first. `## Unreleased` collects the next
 `### New`, `### Improved`, `### Fixed`, `### Known issues`, each only when it has content. The history of the Go
 rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### New
+
+- `ink::page_svg` draws a whole v6 page as SVG: its typed text in the fonts given, each letter as its outline as the
+  PDF export draws it, the marks of typed text (bullets, check boxes, the line through a ticked item) and its ink.
+  The SVG holds only shapes, not the text itself. `ink::svg` still draws the ink alone.
+
 ## 0.1.0
 
 ### New

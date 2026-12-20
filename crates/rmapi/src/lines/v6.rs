@@ -1082,7 +1082,7 @@ pub(crate) fn scene(data: &[u8]) -> Result<(Page, Vec<String>)> {
     scene_with(data, Fonts::free())
 }
 
-fn scene_with(data: &[u8], fonts: &Fonts) -> Result<(Page, Vec<String>)> {
+pub(crate) fn scene_with(data: &[u8], fonts: &Fonts) -> Result<(Page, Vec<String>)> {
     if data.len() < HEADER_LEN {
         return Err(bad("too short".into()));
     }
