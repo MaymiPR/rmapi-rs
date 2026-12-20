@@ -21,13 +21,13 @@ run secrets git scripts/check_secrets.sh
 run markdown npx npx --yes markdownlint-cli2@0.24.1
 run yaml yamllint yamllint --strict -c .yamllint.yaml .
 run workflows actionlint actionlint
-run shell shellcheck shellcheck scripts/*.sh
+run shell shellcheck shellcheck scripts/*.sh crates/rm-system/tests/*.sh
 # cargo-deny is built inside CI only (nothing is installed here for it): where it is missing the step says "ci"
 if command -v cargo-deny >/dev/null 2>&1; then run deny cargo cargo deny check; else results+=("deny=ci"); fi
 run format cargo cargo fmt --check
 run clippy cargo cargo clippy --locked --all-targets -- -D warnings
 run clippy-lib cargo cargo clippy --locked -p rmapi --no-default-features --all-targets -- -D warnings
-run docs cargo env RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p rmapi
+run docs cargo env RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps -p rmapi -p rm-system
 run tests cargo cargo test --locked
 run tests-lib cargo cargo test --locked -p rmapi --no-default-features
 line="CHECK ${results[*]}"

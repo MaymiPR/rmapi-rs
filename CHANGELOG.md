@@ -11,6 +11,8 @@ rmapi before this port is in its [CHANGELOG](https://github.com/ddvk/rmapi/blob/
 - `ink::page_svg` draws a whole v6 page as SVG: its typed text in the fonts given, each letter as its outline as the
   PDF export draws it, the marks of typed text (bullets, check boxes, the line through a ticked item) and its ink.
   The SVG holds only shapes, not the text itself. `ink::svg` still draws the ink alone.
+- The crate `rm-system` holds `persist`, the lasting changes to a tablet's system files under `/etc` that rmTripletap,
+  rmKeepAwake, rmfakecloud-proxy-rs and rmLink share, in place of a copy in each.
 
 ## 0.1.0
 

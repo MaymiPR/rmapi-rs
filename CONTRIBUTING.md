@@ -26,6 +26,8 @@ scripts/check.sh      # secrets, markdown, yaml, workflows, shell, dependencies,
 | `crates/rmapi/tests/transport.rs` | the HTTP client against a local server: headers, retries, token renewal |
 | `crates/rmapi/tests/fixtures/` | `.metadata` and `.content` files written by a Paper Pro Move on 3.29, names redacted |
 | `crates/rmapi-cli/tests/cli_*.rs` | the `rmapi` binary against a fake cloud (`tests/common/`) |
+| unit tests in `crates/rm-system/src/` | the tablet's mounts, which paths are under `/etc`, and puts, links, removes and edits under a test root |
+| `crates/rm-system/tests/overlay.sh` | the lasting writes on real mounts shaped like a Paper Pro's, as root; CI runs it on Linux |
 | `crates/rmapi-cli/tests/parity.rs` | the same commands through the Go rmapi and this one; runs with `RMAPI_GO_BIN` set and `--ignored` |
 | `fuzz/` | fuzz targets for every parser of outside files, with their seeds; `scripts/fuzz.sh` runs them (CI does) |
 
@@ -66,9 +68,10 @@ weakness in a public issue, pull request, commit message or CHANGELOG entry.
 
 | Path | Holds |
 |---|---|
-| `Cargo.toml` | the workspace and the version both crates share |
+| `Cargo.toml` | the workspace and the version its crates share |
 | `crates/rmapi/` | the library: `src/lib.rs` and its modules, its tests and sample files |
 | `crates/rmapi-cli/` | the binary `rmapi`: `src/main.rs`, `src/cli/`, its tests and the fake cloud they use |
+| `crates/rm-system/` | `persist`, the lasting changes to a tablet's system files that the tools on the tablet share, and `tests/overlay.sh` |
 | `docs/` | the user guides the README links to, and its pictures (`docs/images`) |
 | `fuzz/` | the fuzz targets and their seeds, a workspace of its own |
 | `scripts/` | `check.sh`, `check_secrets.sh` (the check's secrets step) and `fuzz.sh` |
